@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from backtester import paths
@@ -73,9 +74,10 @@ class Cache:
 
     def save(self, symbol: str, interval: str, bars: pd.DataFrame, *, source: str,
              adjusted: str = "unknown", merge: bool = True,
-             allow_nonpositive: bool = False) -> pd.DataFrame:
+             allow_nonpositive: bool = False, notes: dict | None = None) -> pd.DataFrame:
         """Store bars. With merge=True, new bars are stitched onto what is cached
-        (new values win on overlapping timestamps), but only for the same source."""
+        (new values win on overlapping timestamps), but only for the same source. `notes` are added to the metadata
+        (for example the time offset the file was imported with)."""
         bars = normalise_bars(bars, allow_nonpositive)
         path = self._path(symbol, interval)
         if merge and path.exists():
@@ -90,6 +92,7 @@ class Cache:
             "start": bars.index[0].isoformat(), "end": bars.index[-1].isoformat(),
             "market": "usa", "security_type": "equity",
             "lean_resolution": LEAN_RESOLUTION.get(interval),
+            **(notes or {}),
         }
         path.with_suffix(".json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         return bars
@@ -128,14 +131,61 @@ class Cache:
         return out
 
 
-def from_csv(path: str | Path) -> pd.DataFrame:
-    """Read bars from a CSV with a time/date column and open/high/low/close[/volume]."""
-    df = pd.read_csv(path)
-    df.columns = [c.lower().strip() for c in df.columns]
-    time_col = next((c for c in ("time", "datetime", "date", "timestamp") if c in df.columns), None)
+def _sniff_delimiter(first_line: str) -> str:
+    """Tab (MetaTrader and most terminal exports), semicolon or comma, whichever the header uses."""
+    for d in ("\t", ";", ","):
+        if d in first_line:
+            return d
+    return ","
+
+
+def _header(name) -> str:
+    """'<DATE>' -> 'date', ' Close ' -> 'close'."""
+    return str(name).strip().strip("<>").strip().lower()
+
+
+def _parse_times(series: pd.Series) -> pd.DatetimeIndex:
+    """Timestamps as UTC. Dotted dates (2022.07.06 12:35:00) are tried first, then ISO and anything pandas can read."""
+    text = series.astype(str).str.strip()
+    for fmt in ("%Y.%m.%d %H:%M:%S", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return pd.DatetimeIndex(pd.to_datetime(text, format=fmt, utc=True))
+        except (ValueError, TypeError):
+            continue
+    return pd.DatetimeIndex(pd.to_datetime(text, utc=True))
+
+
+def from_csv(path: str | Path, utc_offset_hours: float = 0.0) -> pd.DataFrame:
+    """Read bars from a CSV with open/high/low/close[/volume] and a time, or a separate date and time column.
+
+    Handles tab, semicolon or comma separators, angle-bracket headers such as <DATE> <OPEN> (MetaTrader exports), and
+    a volume of zero by using the tick volume instead. When a required column is missing, the error lists the headers
+    the file has, so the mismatch can be seen.
+
+    `utc_offset_hours` is the file's own clock relative to UTC (a MetaTrader broker on UTC+3 writes 12:35 for 09:35 UTC;
+    pass 3). The times are converted to UTC; 0 means the file's times are already UTC."""
+    with open(path, encoding="utf-8-sig", errors="replace") as fh:
+        first = fh.readline()
+    df = pd.read_csv(path, sep=_sniff_delimiter(first), encoding="utf-8-sig")
+    df.columns = [_header(c) for c in df.columns]
+    found = list(df.columns)
+    if {"date", "time"} <= set(df.columns) and not {"datetime", "timestamp"} & set(df.columns):
+        df["timestamp"] = df["date"].astype(str).str.strip() + " " + df["time"].astype(str).str.strip()
+        df = df.drop(columns=["date", "time"])
+        time_col = "timestamp"
+    else:
+        time_col = next((c for c in ("time", "datetime", "date", "timestamp") if c in df.columns), None)
     if time_col is None:
-        raise ValueError("CSV needs a time, datetime, date or timestamp column")
+        raise ValueError(f"CSV needs a time, datetime, date or timestamp column. The headers found are: {found}")
+    missing = [c for c in ("open", "high", "low", "close") if c not in df.columns]
+    if missing:
+        raise ValueError(f"CSV needs open, high, low and close columns; missing {missing}. The headers found are: {found}")
+    if "volume" not in df.columns and ("vol" in df.columns or "tickvol" in df.columns):
+        vol = pd.to_numeric(df["vol"], errors="coerce").fillna(0) if "vol" in df.columns else 0
+        tick = pd.to_numeric(df["tickvol"], errors="coerce").fillna(0) if "tickvol" in df.columns else 0
+        df["volume"] = pd.Series(np.where(vol > 0, vol, tick), index=df.index)
     if "adj close" in df.columns and "close" in df.columns:
         df["adj_factor"] = df["adj close"] / df["close"]
-    df = df.set_index(pd.to_datetime(df[time_col], utc=True))
+    stamps = _parse_times(df[time_col]) - pd.Timedelta(hours=float(utc_offset_hours))
+    df = df.set_index(stamps)
     return normalise_bars(df)

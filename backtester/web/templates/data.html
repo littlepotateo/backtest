@@ -50,6 +50,7 @@
   <input id="data-file" type="file" accept=".csv,.json,.txt" multiple hidden>
 </div>
 <div class="row"><label for="import-symbol" class="small muted">Symbol (only if the file is not named after it)</label><input id="import-symbol" type="text" style="max-width:140px" placeholder="SPY"></div>
+<div class="row"><label for="utc-offset" class="small muted">Time zone of the file's times, in hours from UTC (0 if they are already UTC; a MetaTrader broker on UTC+3 is 3)</label><input id="utc-offset" type="number" step="0.5" min="-12" max="14" value="0" style="max-width:110px"></div>
 
 <h2>Your data</h2>
 <div class="card scroll">
