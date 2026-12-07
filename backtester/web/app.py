@@ -149,8 +149,16 @@ def create_app(root: str | Path | None = None) -> FastAPI:
         }
         option_dates = D.option_dates(r["fills"]) if r["meta"].get("options") else []
         trades = r["trades"].tail(100).iloc[::-1]
+        strategy_ok = False
+        try:
+            from backtester.web.strategy_store import strategy_file
+            strategy_file(root, str(r["meta"].get("strategy_file") or ""))
+            strategy_ok = True
+        except Exception:                      # the file moved or was removed: the button says so instead of failing the page
+            strategy_ok = False
         return page(request, "run.html", r=r, v=v, charts=charts, option_dates=option_dates,
-                    trades=trades.to_dict(orient="records"), tests=v.get("tests_run", []))
+                    trades=trades.to_dict(orient="records"), tests=v.get("tests_run", []),
+                    can_improve=bool(r["validation"]) and strategy_ok)
 
     @app.get("/api/run/{run_id}/surface")
     def surface(run_id: str, kind: str, date: str, what: str = "gamma", right: str = "C"):
