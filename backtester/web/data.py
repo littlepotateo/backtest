@@ -136,6 +136,7 @@ def load_run(runs_dir: Path, run_id: str, cache_root: Path) -> dict:
     trades = pd.read_parquet(d / "trades.parquet")
     return {
         "id": run_id, "dir": d, "meta": meta, "metrics": metrics, "validation": validation, "flags": flags,
+        "improvement": _read_json(d / "improvement.json"),
         "trust": trust_level(flags) if validation else None, "initial": initial,
         "evidence_flags": [f for f in flags if f["test"] not in RISK_TESTS and f.get("kind", "finding") == "finding"],
         "risk_flags": [f for f in flags if f["test"] in RISK_TESTS and f["severity"] in ("high", "medium")],

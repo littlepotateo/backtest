@@ -135,9 +135,17 @@ def _safe_rel(root: Path, rel: str, folders: tuple[str, ...]) -> Path:
     return p
 
 
+def unique_name(root: Path, base: str) -> str:
+    """`base`, or `base_2`, `base_3`... when a strategy of that name already exists anywhere under strategies/."""
+    name, n = base, 2
+    while any(_strategies_dir(root).rglob(f"{name}.py")):
+        name, n = f"{base}_{n}", n + 1
+    return name
+
+
 def add(root: Path, cache_dir: Path, name: str, source: str, *, status: str, description: str = "", edge: str = "",
         source_ref: str | None = None, trusted: bool = False, assumptions: list[str] | None = None,
-        dry_run_now: bool = True) -> dict:
+        dry_run_now: bool = True, improves: str | None = None) -> dict:
     """Validate and store a strategy file. status is 'approved' (strategies/user) or 'pending' (strategies/pending).
 
     dry_run_now=False is used for drafts: they get the static checks now, and the dry run (which executes the code) happens
@@ -166,7 +174,8 @@ def add(root: Path, cache_dir: Path, name: str, source: str, *, status: str, des
             raise
     meta = {"class": class_name, "description": description.strip()[:600], "edge": edge.strip()[:600],
             "source": source_ref, "status": status, "created": dt.date.today().isoformat(), "returns": "total",
-            "assumptions": [a.strip()[:300] for a in (assumptions or [])][:20]}
+            "assumptions": [a.strip()[:300] for a in (assumptions or [])][:20],
+            **({"improves": improves} if improves else {})}
     target.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return {"path": target.relative_to(root).as_posix(), "class": class_name, "status": status, "warning": warning}
 

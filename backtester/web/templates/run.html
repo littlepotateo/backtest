@@ -41,6 +41,32 @@
 </div>
 {% endif %}
 
+{% if r.validation %}
+<div class="card improve" id="improve">
+  <div class="row between">
+    <strong>Improve this strategy</strong>
+    {% if can_improve %}<button type="button" class="primary" id="improve-run" data-id="{{ r.id }}">Improve with Claude</button>
+    {% else %}<span class="note">The strategy file is no longer in the strategies folder, so it cannot be improved here.</span>{% endif %}
+  </div>
+  <p class="note">Claude reads this result and its strategy, finds the weaknesses from the flags, tests and costs, and proposes an improved version as a draft. Nothing runs until you approve it, and the original is kept.</p>
+  <div id="improve-activity"></div>
+  {% if r.improvement %}{% set imp = r.improvement %}
+  <h3>Claude's improvement proposal ({{ imp.created }})</h3>
+  <p><strong>What is weak, and why</strong></p>
+  {% if imp.diagnosis %}<ul>{% for d in imp.diagnosis %}<li><strong>{{ d.issue }}</strong>{% if d.cause %} <span class="chip">{{ d.cause }}</span>{% endif %}{% if d.evidence %}<br><span class="small">Evidence: {{ d.evidence }}</span>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="small">Nothing in the results was found to need a change.</p>{% endif %}
+  {% if imp.hypotheses %}<p><strong>Hypotheses</strong></p>
+  <ul>{% for h in imp.hypotheses %}<li>{{ h.change }}{% if h.why %}. <span class="small">Why: {{ h.why }}</span>{% endif %}{% if h.test %}. <span class="small">Test: {{ h.test }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if imp.tests_to_confirm %}<p><strong>Tests to confirm on data the change was not tuned on</strong></p>
+  <ul>{% for t in imp.tests_to_confirm %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
+  {% if imp.draft %}<p>Improved version saved as a draft: <strong>{{ imp.draft.name }}</strong>. <a href="/strategies">Review it on the Strategies page</a>. It runs only after you approve it.</p>
+  {% else %}<p class="small">No draft. {{ imp.no_change_reason or 'Claude found nothing that should change.' }}</p>{% endif %}
+  {% endif %}
+</div>
+{% else %}
+<div class="card improve"><strong>Improve this strategy</strong> <span class="note">Validate this result first. Claude needs the tests to find the weaknesses.</span></div>
+{% endif %}
+
 <h2 id="explanation">What the backtest says</h2>
 {% if r.narrative_html %}<div class="card prose">{{ r.narrative_html|safe }}</div>{% endif %}
 {% if r.explanation_html %}<div class="card prose">{{ r.explanation_html|safe }}</div>
@@ -138,6 +164,15 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
+  const imp = document.getElementById('improve-run');
+  if (imp) imp.addEventListener('click', async () => {
+    imp.disabled = true;
+    try {
+      const { task_id } = await API.post('/api/runs/' + imp.dataset.id + '/improve');
+      await followTask(task_id, document.getElementById('improve-activity'), 'Claude improves this strategy');
+      window.location.reload();
+    } catch (e) { imp.disabled = false; toast(e.message, 'bad', 0); }
+  });
   const b = document.getElementById('delete-run');
   if (b) b.addEventListener('click', async () => {
     if (!confirm('Delete this result and its saved files? This cannot be undone.')) return;

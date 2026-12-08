@@ -366,6 +366,20 @@ def register(app: FastAPI, ctx) -> None:
         run = lambda log: claude_jobs.describe_job(ctx.root, rel, pid, ctx.lib_dir, log)
         return {"task_id": tasks.submit(f"Claude describes: {rel.rsplit('/', 1)[-1]}", run)}
 
+    @app.post("/api/runs/{run_id}/improve")
+    def run_improve(run_id: str):
+        """Claude reviews a validated run and proposes an improved version (a draft, never run until approved)."""
+        try:
+            D.safe_run_dir(ctx.runs_dir, run_id)
+        except D.NotFound:
+            return fail("No such run.", 404)
+        if not (ctx.runs_dir / run_id / "validation.json").exists():
+            return fail("Validate this strategy first (Validate this result), then ask Claude to improve it.", 400, "BT-RUN-002")
+        if not claude_code.find_claude():
+            raise claude_code.ClaudeError("Claude Code was not found on this computer. " + claude_code.INSTALL_HELP, "BT-CLAUDE-001")
+        run = lambda log: claude_jobs.improve_job(ctx.root, run_id, ctx.cache_dir, log)
+        return {"task_id": tasks.submit(f"Claude improves run {run_id[:15]}", run)}
+
     @app.post("/api/papers/{pid}/draft")
     def paper_draft(pid: str):
         """Claude drafts a strategy from the paper into the review queue (strategies/pending). Nothing runs from it."""
