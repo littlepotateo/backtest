@@ -99,7 +99,7 @@ def update_all(cache: Cache, log: Log = _quiet) -> dict:
 
 
 def import_file(cache: Cache, filename: str, content: bytes, symbol: str | None = None,
-                interval: str | None = None, log: Log = _quiet) -> dict:
+                interval: str | None = None, log: Log = _quiet, utc_offset_hours: float = 0.0) -> dict:
     """Import prices from a dropped file: a CSV with date/open/high/low/close[/volume], or the JSON the
     Interactive Brokers connector returns. The symbol comes from the form or the file name (SPY.csv)."""
     name = Path(filename).name
@@ -118,7 +118,7 @@ def import_file(cache: Cache, filename: str, content: bytes, symbol: str | None 
             cache.root.mkdir(parents=True, exist_ok=True)
             tmp.write_bytes(content)
             try:
-                bars = from_csv(tmp)
+                bars = from_csv(tmp, utc_offset_hours)
             finally:
                 tmp.unlink(missing_ok=True)
             interval, source = interval or _guess_interval(bars), "csv"
@@ -128,8 +128,11 @@ def import_file(cache: Cache, filename: str, content: bytes, symbol: str | None 
         raise DataError(f"{name} could not be read as price data: {e}", "BT-DATA-008")
     if interval not in INTERVAL_SECONDS:
         raise DataError(f"Unknown bar size {interval!r}.", "BT-DATA-003")
-    saved = cache.save(symbol, interval, bars, source=source)
-    msg = f"{symbol} {interval}: {len(saved):,} bars from {name} ({saved.index[0].date()} to {saved.index[-1].date()})"
+    notes = {"times_utc_offset_hours": float(utc_offset_hours)} if source == "csv" else None
+    saved = cache.save(symbol, interval, bars, source=source, notes=notes)
+    offset = f", times read as UTC{utc_offset_hours:+g}" if source == "csv" and utc_offset_hours else ""
+    msg = (f"{symbol} {interval}: {len(saved):,} bars from {name} "
+           f"({saved.index[0].date()} to {saved.index[-1].date()}){offset}")
     log(msg)
     return {"symbol": symbol, "interval": interval, "bars": int(len(saved)), "source": source, "message": msg}
 

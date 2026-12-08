@@ -193,8 +193,10 @@ def cmd_calibrate_options(args):
 
 
 def cmd_import_csv(args):
-    saved = Cache(args.cache).save(args.symbol, args.interval, from_csv(args.file),
-                                   source=args.source, adjusted=args.adjusted)
+    offset = getattr(args, "utc_offset", 0.0) or 0.0
+    saved = Cache(args.cache).save(args.symbol, args.interval, from_csv(args.file, offset),
+                                   source=args.source, adjusted=args.adjusted,
+                                   notes={"times_utc_offset_hours": float(offset)})
     print(f"{args.symbol.upper()} {args.interval}: {len(saved)} bars cached")
 
 
@@ -565,6 +567,8 @@ def main(argv=None):
     s.add_argument("file")
     s.add_argument("--source", default="csv")
     s.add_argument("--adjusted", default="unknown")
+    s.add_argument("--utc-offset", type=float, default=0.0,
+                   help="the file's clock relative to UTC in hours (a broker on UTC+3 writes 12:35 for 09:35 UTC: pass 3)")
     s.set_defaults(func=cmd_import_csv)
 
     def run_options(s):

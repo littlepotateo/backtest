@@ -65,6 +65,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const fd = new FormData();
     [...files].forEach((f) => fd.append('files', f));
     const sym = $id('import-symbol').value.trim(); if (sym) fd.append('symbol', sym);
+    fd.append('utc_offset', $id('utc-offset').value || '0');
     run(`Import ${files.length} file(s)`, () => API.upload('/api/data/upload', fd));
   });
 });

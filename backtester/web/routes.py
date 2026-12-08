@@ -200,11 +200,19 @@ def register(app: FastAPI, ctx) -> None:
         if interval:
             check_interval(interval)
 
+        try:
+            utc_offset = float((form.get("utc_offset") or "0").strip() or 0)
+        except ValueError:
+            raise DataError("The time zone must be a number of hours from UTC, such as 3 or -5.", "BT-DATA-013")
+        if not -12 <= utc_offset <= 14:
+            raise DataError("The time zone must be between -12 and +14 hours from UTC.", "BT-DATA-013")
+
         def run(log):
             done, failed = [], []
             for name, content in files:
                 try:
-                    done.append(service.import_file(cache, name, content, symbol if len(files) == 1 else None, interval, log))
+                    done.append(service.import_file(cache, name, content, symbol if len(files) == 1 else None, interval, log,
+                                                    utc_offset_hours=utc_offset))
                 except DataError as e:
                     log(f"{name}: FAILED. {e}")
                     failed.append([name, str(e)])
