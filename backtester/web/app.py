@@ -136,8 +136,8 @@ def create_app(root: str | Path | None = None) -> FastAPI:
         r = get_run(run_id)
         v = r["validation"] or {}
         charts = {
-            "equity": D.series_json(r["equity"]), "benchmark": D.series_json(r["bench"]),
-            "drawdown": D.series_json(r["drawdown"], 100), "bench_drawdown": D.series_json(r["bench_drawdown"], 100),
+            **D.chart_views_json(r["chart_equity"], r["chart_bench"], r["chart_drawdown"], r["chart_bench_drawdown"],
+                                 r["meta"].get("interval", "1d")),
             "benchmark_name": r["meta"].get("benchmark"), "strategy_name": r["meta"].get("strategy"),
             "walkforward": [{"window": w["oos_start"], "is": w["is_sharpe"], "oos": w["oos_sharpe"]}
                             for w in v.get("walkforward", {}).get("windows", [])],

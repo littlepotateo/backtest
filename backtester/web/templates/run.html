@@ -74,7 +74,9 @@
 
 <h2 id="equity-h">Growth of the account</h2>
 <div class="card">
-  <label><input type="checkbox" id="log-scale" data-redraw> Log scale</label>
+  <div class="row view-row"><div id="chart-views" class="view-toggle" role="group" aria-label="Chart resolution"></div>
+    <label><input type="checkbox" id="log-scale" data-redraw> Log scale</label></div>
+  <p class="legend-note">Zoom with the buttons above each chart or by dragging. Intraday strategies open on their last five sessions at bar level; daily strategies on their last year, with weekly and monthly summaries.</p>
   <div id="equity" class="chart" role="img" aria-label="Account value over time, strategy against benchmark"></div>
   <div id="drawdown" class="chart" role="img" aria-label="Fall from the previous peak over time"></div>
   <p class="legend-note">Table view of the same data: monthly returns below.</p>
