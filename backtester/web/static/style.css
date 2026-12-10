@@ -139,3 +139,10 @@ details.technical summary { cursor: pointer; color: var(--text-secondary); }
 /* Research card: pick a strategy and ask Claude to describe it against the paper */
 .describe-pair { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .ai-description { margin-top: 6px; }
+
+/* Chart resolution toggle (run page): Bars / Daily / Weekly / Monthly */
+.view-row { align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.view-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.view-toggle button { border: 0; background: transparent; color: var(--text-secondary); padding: 4px 14px; cursor: pointer; font: inherit; }
+.view-toggle button + button { border-left: 1px solid var(--border); }
+.view-toggle button.on, .view-toggle button[aria-pressed="true"] { background: var(--series-1); color: #fff; }

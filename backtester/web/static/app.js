@@ -20,26 +20,60 @@ const DATA = () => JSON.parse(document.getElementById('chart-data').textContent)
 const endLabel = (x, y, text, color) => ({ x, y, text, showarrow: false, xanchor: 'right', yanchor: 'bottom', yshift: 6, font: { color: color, size: 12 } });
 const fmtPct = (v) => (v == null ? 'n/a' : (v * 100).toFixed(1) + '%');
 
-function drawEquity(d, t) {
-  if (!$('equity') || !d.equity) return;
-  const log = $('log-scale') && $('log-scale').checked;
-  const traces = [{ x: d.equity.x, y: d.equity.y, name: d.strategy_name, mode: 'lines', line: { color: t.s1, width: 2 }, hovertemplate: '$%{y:,.0f}' }];
-  const ann = [endLabel(d.equity.x.at(-1), d.equity.y.at(-1), d.strategy_name, t.s1)];
-  if (d.benchmark) {
-    traces.push({ x: d.benchmark.x, y: d.benchmark.y, name: (d.benchmark_name || 'Benchmark') + ' (buy and hold)', mode: 'lines',
-      line: { color: t.s2, width: 2 }, hovertemplate: '$%{y:,.0f}' });
-    ann.push(endLabel(d.benchmark.x.at(-1), d.benchmark.y.at(-1), d.benchmark_name || 'Benchmark', t.s2));
+// Resolution of the growth and drawdown charts: bars, daily, weekly or monthly, as the run's data allows. The reader's
+// choice is kept while they move between runs in the same page; each view opens at a sensible zoom.
+let chartView = null;
+function activeView(d) {
+  if (!d.views) return d;                                  // a run saved before the views existed: one resolution
+  if (!chartView || !d.views[chartView]) chartView = d.default_view;
+  return d.views[chartView];
+}
+function renderViewButtons(d) {
+  const box = $('chart-views');
+  if (!box || !d.view_order) return;
+  if (!chartView || !d.views[chartView]) chartView = d.default_view;
+  box.replaceChildren(...d.view_order.map((o) => {
+    const b = el('button', { type: 'button', 'aria-pressed': String(o.key === chartView), text: o.label });
+    if (o.key === chartView) b.classList.add('on');
+    b.addEventListener('click', () => { chartView = o.key; draw(); });
+    return b;
+  }));
+}
+function xaxisFor(t, v) {
+  const ax = { type: 'date', gridcolor: t.grid, linecolor: t.grid, zeroline: false };
+  if (v.buttons) ax.rangeselector = { activecolor: rgba(t.s1, 0.25), font: { color: t.text2 },
+    buttons: v.buttons.map((b) => ({ count: b.count, label: b.label, step: b.step, stepmode: 'backward' })).concat([{ step: 'all', label: 'All' }]) };
+  const x = (v.equity || v.drawdown || {}).x;
+  if (x && x.length && v.default_range !== 'all') {
+    const end = x.at(-1);
+    const from = new Date(new Date(end.replace(' ', 'T')).getTime() - (v.default_range === '5d' ? 7 : 365) * 86400000);
+    const start = x.find((s) => new Date(s.replace(' ', 'T')) >= from);
+    if (start) ax.range = [start, end];                    // five sessions fit in seven calendar days; a year otherwise
   }
-  Plotly.react('equity', traces, layout(t, { yaxis: { gridcolor: t.grid, linecolor: t.grid, tickprefix: '$', tickformat: ',.0f', type: log ? 'log' : 'linear' },
+  return ax;
+}
+function drawEquity(d, t) {
+  const v = activeView(d);
+  if (!$('equity') || !v || !v.equity) return;
+  const log = $('log-scale') && $('log-scale').checked;
+  const traces = [{ x: v.equity.x, y: v.equity.y, name: d.strategy_name, mode: 'lines', line: { color: t.s1, width: 2 }, hovertemplate: '$%{y:,.0f}' }];
+  const ann = [endLabel(v.equity.x.at(-1), v.equity.y.at(-1), d.strategy_name, t.s1)];
+  if (v.benchmark) {
+    traces.push({ x: v.benchmark.x, y: v.benchmark.y, name: (d.benchmark_name || 'Benchmark') + ' (buy and hold)', mode: 'lines',
+      line: { color: t.s2, width: 2 }, hovertemplate: '$%{y:,.0f}' });
+    ann.push(endLabel(v.benchmark.x.at(-1), v.benchmark.y.at(-1), d.benchmark_name || 'Benchmark', t.s2));
+  }
+  Plotly.react('equity', traces, layout(t, { xaxis: xaxisFor(t, v), yaxis: { gridcolor: t.grid, linecolor: t.grid, tickprefix: '$', tickformat: ',.0f', type: log ? 'log' : 'linear' },
     annotations: ann, margin: { l: 72, r: 24, t: 24, b: 56 } }), CFG);
 }
 function drawDrawdown(d, t) {
-  if (!$('drawdown') || !d.drawdown) return;
-  const traces = [{ x: d.drawdown.x, y: d.drawdown.y, name: d.strategy_name, mode: 'lines', fill: 'tozeroy', fillcolor: rgba(t.s1, 0.25),
+  const v = activeView(d);
+  if (!$('drawdown') || !v || !v.drawdown) return;
+  const traces = [{ x: v.drawdown.x, y: v.drawdown.y, name: d.strategy_name, mode: 'lines', fill: 'tozeroy', fillcolor: rgba(t.s1, 0.25),
     line: { color: t.s1, width: 2 }, hovertemplate: '%{y:.1f}%' }];
-  if (d.bench_drawdown) traces.push({ x: d.bench_drawdown.x, y: d.bench_drawdown.y, name: (d.benchmark_name || 'Benchmark'), mode: 'lines',
+  if (v.bench_drawdown) traces.push({ x: v.bench_drawdown.x, y: v.bench_drawdown.y, name: (d.benchmark_name || 'Benchmark'), mode: 'lines',
     line: { color: t.s2, width: 2 }, hovertemplate: '%{y:.1f}%' });
-  Plotly.react('drawdown', traces, layout(t, { yaxis: { gridcolor: t.grid, linecolor: t.grid, ticksuffix: '%', title: { text: 'Fall from peak' } } }), CFG);
+  Plotly.react('drawdown', traces, layout(t, { xaxis: xaxisFor(t, v), yaxis: { gridcolor: t.grid, linecolor: t.grid, ticksuffix: '%', title: { text: 'Fall from peak' } } }), CFG);
 }
 function drawWalkforward(d, t) {
   if (!$('walkforward') || !d.walkforward.length) return;
@@ -125,6 +159,7 @@ function draw() {
   const t = tokens();
   if ($('chart-data') && !$('compare')) {
     const d = DATA();
+    renderViewButtons(d);
     drawEquity(d, t); drawDrawdown(d, t); drawWalkforward(d, t); drawFan(d, t); drawKelly(d, t); drawCosts(d, t); drawPricing(d, t);
   }
   drawCompare(t);
