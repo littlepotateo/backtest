@@ -255,26 +255,32 @@ def register(app: FastAPI, ctx) -> None:
         return {"strategy": found[0], "needs": needs, "suggested_start": S.suggested_start(strategy, needs),
                 "missing": [n for n in needs if not n["cached"]], "symbols": strategy["universe"]}
 
-    @app.get("/api/strategies/coverage")
-    def strategy_coverage(path: str, symbols: str = "", start: str = ""):
-        """Whether the cached data supports a run of this strategy on these symbols from this start (see data/coverage.py)."""
+    @app.post("/api/strategies/coverage")
+    async def strategy_coverage(request: Request):
+        """Whether the cached data supports a run of this strategy on these symbols from this start (see data/coverage.py).
+        A POST because it loads the strategy's code; only approved or shipped strategies are loaded (never drafts)."""
         from backtester.cli import load_strategy_class
         from backtester.data.coverage import coverage
-        folder = (ctx.root / "strategies").resolve()
-        p = (ctx.root / path).resolve()
-        if p.suffix != ".py" or folder not in p.parents or not p.is_file():
-            return fail("That is not a strategy file in the strategies folder.", 400, "BT-RUN-002")
+        from backtester.errors import CodedError
+        from backtester.web.strategy_store import runnable_file
+        data = await body(request)
+        try:
+            p = runnable_file(ctx.root, str(data.get("path", "")))
+        except CodedError as e:
+            return fail(str(e), 400, e.code)
         try:
             cls = load_strategy_class(p)
         except SystemExit as e:
             return fail(str(e.code), 400, "BT-RUN-002")
+        symbols = str(data.get("symbols") or "")
         syms = _symbols_from(symbols) if symbols else list(cls.universe)
         if symbols:
             try:
                 cls = cls.with_universe(syms)
             except ValueError as e:
                 return fail(str(e), 400, "BT-RUN-002")
-        start = start if DATE.match(start or "") else None
+        start = str(data.get("start") or "")
+        start = start if DATE.match(start) else None
         return coverage(cls, {}, syms, cls.interval, start, cache, options=bool(cls.options_on))
 
     # --- runs ---------------------------------------------------------------------------------

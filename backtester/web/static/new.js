@@ -43,9 +43,8 @@ async function refreshCoverage() {
   const note = $id('coverage-note');
   const path = currentPath();
   if (!path) { note.textContent = ''; return; }
-  const q = `path=${encodeURIComponent(path)}&symbols=${encodeURIComponent($id('symbols').value)}&start=${encodeURIComponent($id('start').value)}`;
   try {
-    const c = await API.get('/api/strategies/coverage?' + q);
+    const c = await API.post('/api/strategies/coverage', { path, symbols: $id('symbols').value, start: $id('start').value });
     if (c.ok) {
       note.textContent = c.earliest_start
         ? `The data covers this run. Earliest usable start: ${c.earliest_start}${c.earliest_train_end ? `; earliest training end: ${c.earliest_train_end}` : ''}.`

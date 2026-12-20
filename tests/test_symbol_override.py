@@ -124,9 +124,9 @@ def test_the_coverage_endpoint_answers_for_the_form(tmp_path):
     shutil.copy(ROOT / "strategies" / "examples" / "sma_cross.py", tmp_path / "strategies" / "sma_cross.py")
     ingest(tmp_path / "data" / "cache", "SPY", "2023-01-03 14:30", tmp=tmp_path)
     client = TestClient(create_app(tmp_path), raise_server_exceptions=False)
-    r = client.get("/api/strategies/coverage", params={"path": "strategies/sma_cross.py", "symbols": "SPY", "start": "2023-06-01"})
+    r = client.post("/api/strategies/coverage", json={"path": "strategies/sma_cross.py", "symbols": "SPY", "start": "2023-06-01"})
     assert r.status_code == 200 and r.json()["ok"] is True and r.json()["earliest_start"]
-    r = client.get("/api/strategies/coverage", params={"path": "strategies/sma_cross.py", "symbols": "SPY", "start": "2020-01-02"})
+    r = client.post("/api/strategies/coverage", json={"path": "strategies/sma_cross.py", "symbols": "SPY", "start": "2020-01-02"})
     assert r.json()["ok"] is False and "after the run's start" in r.json()["problems"][0]
-    r = client.get("/api/strategies/coverage", params={"path": "../etc/passwd"})
+    r = client.post("/api/strategies/coverage", json={"path": "../etc/passwd"})
     assert r.status_code == 400 and r.json()["code"] == "BT-RUN-002"

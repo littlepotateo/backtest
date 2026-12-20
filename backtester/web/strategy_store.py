@@ -105,6 +105,21 @@ def strategy_file(root: Path, rel: str) -> Path:
     return p
 
 
+def runnable_file(root: Path, rel: str) -> Path:
+    """A strategy file the dashboard may RUN or load code from: a shipped or approved one under strategies/. Drafts
+    (strategies/pending) and removed files are refused, so nothing runs before a person has approved it."""
+    base = _strategies_dir(root).resolve()
+    p = (root / rel).resolve()
+    if p.suffix != ".py" or base not in p.parents or not p.is_file():
+        raise CodedError("That is not a strategy file in the strategies folder.", "BT-RUN-002")
+    parts = p.relative_to(base).parts
+    if "pending" in parts or "removed" in parts or "__pycache__" in parts or p.name.startswith("_"):
+        raise CodedError("That strategy is not approved yet, so it cannot run. Approve it on the Strategies page first.", "BT-RUN-002")
+    if p.stat().st_size > MAX_BYTES:
+        raise CodedError("The strategy file is too large to load.", "BT-RUN-002")
+    return p
+
+
 def load_descriptions(root: Path) -> dict:
     path = root / DESCRIPTIONS
     try:
