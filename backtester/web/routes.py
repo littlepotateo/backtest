@@ -22,7 +22,7 @@ from backtester.research.requests import Requests
 from backtester.version import server_version
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.exception_handlers import http_exception_handler as default_http_handler
-from backtester.research.search import SearchError, search_papers
+from backtester.research.search import search_papers
 from backtester.web import data as D
 from backtester.web import strategies as S
 from backtester.web import strategy_store as S_store
@@ -281,7 +281,9 @@ def register(app: FastAPI, ctx) -> None:
                 return fail(str(e), 400, "BT-RUN-002")
         start = str(data.get("start") or "")
         start = start if DATE.match(start) else None
-        return coverage(cls, {}, syms, cls.interval, start, cache, options=bool(cls.options_on))
+        end = str(data.get("end") or "")
+        end = end if DATE.match(end) else None
+        return coverage(cls, {}, syms, cls.interval, start, cache, options=bool(cls.options_on), end=end)
 
     # --- runs ---------------------------------------------------------------------------------
     @app.post("/api/runs/{run_id}/delete")
