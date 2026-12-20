@@ -110,14 +110,16 @@ def test_remove_moves_to_removed_and_refuses_shipped_files(root):
         store.remove(root, "strategies/examples/shipped.py")
 
 
-def test_the_upload_route_checks_and_stores_a_file(root, monkeypatch):
+def test_the_upload_route_checks_at_once_and_runs_the_dry_run_as_a_task(root, monkeypatch):
     client = TestClient(create_app(root), raise_server_exceptions=False)
     r = client.post("/api/strategies/upload",
                     files={"file": ("trend_spy.py", GOOD.encode(), "text/x-python")},
                     data={"name": "trend_spy", "description": "Trend", "trusted": "on"})
-    assert r.status_code == 200 and r.json()["status"] == "approved"
+    assert r.status_code == 200 and r.json()["task_id"]                  # accepted; the dry run runs in the background
     r = client.post("/api/strategies/upload", files={"file": ("notes.txt", b"hi", "text/plain")}, data={"trusted": "on"})
     assert r.status_code == 400 and r.json()["code"] == "BT-RUN-002"
+    r = client.post("/api/strategies/upload", files={"file": ("bad.py", b"x = 1\n", "text/plain")}, data={"trusted": "on"})
+    assert r.status_code == 400 and "exactly one class" in r.json()["error"]     # structure is checked before any task starts
     assert client.get("/strategies").status_code == 200
 
 

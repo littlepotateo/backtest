@@ -419,16 +419,23 @@ def register(app: FastAPI, ctx) -> None:
             raise CodedError("Choose a .py strategy file to upload.", "BT-RUN-002")
         if not f.filename.lower().endswith(".py"):
             raise CodedError("Only Python (.py) files can be added as strategies.", "BT-RUN-002")
-        data = await f.read()
+        data = await f.read(S_store.MAX_BYTES + 1)           # never read more than the limit
+        if len(data) > S_store.MAX_BYTES:
+            raise CodedError(f"The file is larger than {S_store.MAX_BYTES // 1000} KB. Strategy files are a few kilobytes.", "BT-RUN-002")
         try:
             source = data.decode("utf-8")
         except UnicodeDecodeError:
             raise CodedError("The file is not plain UTF-8 text.", "BT-RUN-002")
         name = (form.get("name") or f.filename.rsplit(".", 1)[0]).strip()
-        result = S_store.add(ctx.root, ctx.cache_dir, name, source, status="approved",
-                             description=form.get("description") or "", edge=form.get("edge") or "",
-                             trusted=form.get("trusted") in ("on", "true", "1"))
-        return result
+        trusted = form.get("trusted") in ("on", "true", "1")
+        description, edge = form.get("description") or "", form.get("edge") or ""
+        # Cheap checks now, so a bad file is refused at once; the dry run (which executes the strategy) runs as a task.
+        if not trusted:
+            raise CodedError("Tick the box to confirm you trust this code: it runs on this computer with your permissions.", "BT-RUN-002")
+        S_store.check_source(source)
+        run = lambda log: S_store.add(ctx.root, ctx.cache_dir, name, source, status="approved", description=description, edge=edge,
+                                      trusted=True)
+        return {"task_id": tasks.submit(f"Check and add strategy {name[:40]}", run)}
 
     @app.post("/api/strategies/remove")
     async def strategy_remove(request: Request):
@@ -439,8 +446,12 @@ def register(app: FastAPI, ctx) -> None:
 
     @app.post("/api/strategies/approve")
     async def strategy_approve(request: Request):
+        """Approve a draft. Its dry run executes the code, so it runs as a task the page follows; a failure leaves the draft."""
         data = await body(request)
-        return {"path": S_store.approve(ctx.root, str(data.get("path", "")), ctx.cache_dir)}
+        rel = str(data.get("path", ""))
+        S_store._safe_rel(ctx.root, rel, ("pending",))              # refuse at once what is not a pending draft
+        run = lambda log: S_store.approve(ctx.root, rel, ctx.cache_dir)
+        return {"task_id": tasks.submit(f"Check and approve {Path(rel).stem[:40]}", run)}
 
     @app.post("/api/strategies/reject")
     async def strategy_reject(request: Request):
