@@ -204,26 +204,52 @@ def test_adjusted_prices_are_used_by_default(bars):
     assert bare.equity.iloc[-1] == pytest.approx(100_000)
 
 
-def test_intraday_session_helpers():
-    idx = pd.date_range("2024-01-02 14:30", periods=4, freq="5min", tz="UTC").append(
-        pd.date_range("2024-01-03 14:30", periods=3, freq="5min", tz="UTC"))
+def _ny_bars(day, n, start="09:30"):
+    """n five-minute bars from `start` New York time on `day`, labelled by their start."""
     from backtester.data.cache import normalise_bars
-    df = normalise_bars(pd.DataFrame({"open": 10.0, "high": 10.0, "low": 10.0, "close": 10.0,
-                                      "volume": 1}, index=idx))
-    seen = []
+    idx = pd.date_range(f"{day} {start}", periods=n, freq="5min", tz="America/New_York")
+    return normalise_bars(pd.DataFrame({"open": 10.0, "high": 10.0, "low": 10.0, "close": 10.0,
+                                        "volume": 1}, index=idx))
 
-    class Watch(Strategy):
-        universe = ["A"]
-        interval = "5m"
 
-        def on_bar(self, ctx):
-            seen.append((ctx.bars_into_session("A"), ctx.bars_left_in_session("A"),
-                         str(ctx.session_date("A"))))
+class _Watch(Strategy):
+    universe = ["A"]
+    interval = "5m"
 
-    run(Watch(), {"A": df})
-    assert [s[0] for s in seen] == [0, 1, 2, 3, 0, 1, 2]
-    assert [s[1] for s in seen] == [3, 2, 1, 0, 2, 1, 0]
-    assert seen[0][2] == "2024-01-02" and seen[-1][2] == "2024-01-03"
+    def __init__(self):
+        self.seen = []
+
+    def on_bar(self, ctx):
+        self.seen.append((ctx.bars_into_session("A"), ctx.bars_left_in_session("A"),
+                          str(ctx.session_date("A"))))
+
+
+def test_intraday_session_helpers():
+    """Bars into the session count from the first bar; bars left count to the 16:00 close."""
+    w = _Watch()
+    df = pd.concat([_ny_bars("2024-01-02", 78), _ny_bars("2024-01-03", 3)])
+    run(w, {"A": df})
+    assert [s[0] for s in w.seen[:78]] == list(range(78))
+    assert [s[1] for s in w.seen[:78]] == list(range(77, -1, -1))      # 77 .. 0, the 15:55 bar is 0
+    assert [s[1] for s in w.seen[78:]] == [77, 76, 75]                 # the next day, same rule
+    assert w.seen[0][2] == "2024-01-02" and w.seen[-1][2] == "2024-01-03"
+
+
+def test_bars_left_does_not_depend_on_which_bars_the_data_contains():
+    """The strategy must not learn the future: a half-day or a data cut must not change what it sees."""
+    w_full, w_cut, w_early = _Watch(), _Watch(), _Watch()
+    run(w_full, {"A": _ny_bars("2024-01-02", 78)})
+    run(w_cut, {"A": _ny_bars("2024-01-02", 40)})                       # data ends at 12:15
+    run(w_early, {"A": _ny_bars("2024-01-02", 14)})                     # early close: last bar 12:55
+    assert w_cut.seen == w_full.seen[:40]
+    assert w_early.seen == w_full.seen[:14]
+    assert w_early.seen[0][1] == 77                                     # still counts to 16:00
+
+
+def test_session_close_none_counts_to_midnight():
+    w = _Watch()
+    run(w, {"A": _ny_bars("2024-01-02", 3, start="00:00")}, session_close=None)
+    assert [s[1] for s in w.seen] == [287, 286, 285]
 
 
 def test_unknown_parameter_and_symbol_are_rejected(bars):

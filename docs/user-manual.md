@@ -110,7 +110,7 @@ Key points:
 - **Trading:** `ctx.order(symbol, qty)`, `ctx.order_target(symbol, qty)`,
   `ctx.order_target_percent(symbol, pct)`, `ctx.rebalance({symbol: weight, ...})`.
 - **Account:** `ctx.position(symbol)`, `ctx.cash()`, `ctx.equity()`.
-- **Intraday:** `ctx.bars_into_session(symbol)`, `ctx.bars_left_in_session(symbol)`, `ctx.session_date(symbol)`.
+- **Intraday:** `ctx.bars_into_session(symbol)`, `ctx.bars_left_in_session(symbol)`, `ctx.session_date(symbol)`. `bars_left_in_session` counts to the session close, 16:00 New York by default (`session_close` in the run settings; `None` means midnight). It comes from the calendar, not the data, so on a short day (for example an early close) it still counts to 16:00 and a rule that exits on the last bar will not fire; the 16:00 close is an assumption, not checked against an exchange calendar.
 - **Options:** the `OptionsApi` on the context (`select`, `price`, `greeks`, `order`, `close`, `close_all`).
 - **Logging a series:** `ctx.record(name, value)`.
 - **Parameters:** `self.params` holds the current values; `param_grid` is what `bt optimize` searches.
