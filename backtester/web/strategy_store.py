@@ -111,7 +111,7 @@ def runnable_file(root: Path, rel: str) -> Path:
     base = _strategies_dir(root).resolve()
     p = (root / rel).resolve()
     if p.suffix != ".py" or base not in p.parents or not p.is_file():
-        raise CodedError("That is not a strategy file in the strategies folder.", "BT-RUN-002")
+        raise CodedError("the strategy must be a .py file under strategies/", "BT-RUN-002")
     parts = p.relative_to(base).parts
     if "pending" in parts or "removed" in parts or "__pycache__" in parts or p.name.startswith("_"):
         raise CodedError("That strategy is not approved yet, so it cannot run. Approve it on the Strategies page first.", "BT-RUN-002")
