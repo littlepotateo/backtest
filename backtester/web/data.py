@@ -9,7 +9,6 @@ import re
 from pathlib import Path
 
 import markdown
-import numpy as np
 import pandas as pd
 
 from backtester.analysis.metrics import daily_equity
@@ -219,11 +218,26 @@ def _summarise(s: pd.Series, rule: str | None, how: str) -> pd.Series:
     return out.dropna()
 
 
+def thin_bars(s: pd.Series, max_points: int | None = None) -> tuple[pd.Series, int]:
+    """Every n-th bar so a long intraday series stays drawable, always keeping the last bar. Returns (series, n)."""
+    max_points = MAX_BAR_POINTS if max_points is None else max_points     # read at call time
+    if len(s) <= max_points:
+        return s, 1
+    step = -(-len(s) // max_points)                          # ceiling division
+    kept = s.iloc[::step]
+    if kept.index[-1] != s.index[-1]:
+        kept = pd.concat([kept, s.iloc[-1:]])
+    return kept, step
+
+
 def time_series_json(s: pd.Series | None, scale: float = 1.0, rule: str | None = None, how: str = "last") -> dict | None:
-    """A series for the charts. Intraday bars keep their time of day (New York time); daily and longer series are dates."""
+    """A series for the charts. Intraday bars keep their time of day (New York time); daily and longer series are dates.
+    Bar-level series longer than MAX_BAR_POINTS are thinned (the chart says so)."""
     if s is None:
         return None
     s = _summarise(s, rule, how)
+    if rule is None:
+        s, _ = thin_bars(s)
     if s.index.tz is not None:
         s = s.copy()
         s.index = s.index.tz_convert(NY).tz_localize(None)
@@ -238,8 +252,7 @@ def chart_views_json(eq: pd.Series, bench: pd.Series | None, dd: pd.Series | Non
     year of daily values with weekly and monthly summaries one click away."""
     family = _view_family(interval)
     table = VIEW_TABLE[family]
-    if family == "intraday" and len(eq) > MAX_BAR_POINTS:
-        table = [row for row in table if row[0] != "bars"]
+    _, step = thin_bars(eq)
     views, order = {}, []
     for key, label, rule, default_range in table:
         views[key] = {
@@ -248,7 +261,7 @@ def chart_views_json(eq: pd.Series, bench: pd.Series | None, dd: pd.Series | Non
             "equity": time_series_json(eq, rule=rule), "benchmark": time_series_json(bench, rule=rule),
             "drawdown": time_series_json(dd, 100, rule=rule, how="min"), "bench_drawdown": time_series_json(bdd, 100, rule=rule, how="min"),
         }
-        order.append({"key": key, "label": label if key != "bars" else f"{interval} bars"})
+        order.append({"key": key, "label": label if key != "bars" else (f"{interval} bars" if step == 1 else f"{interval} bars (1 in {step})")})
     first = views[order[0]["key"]]
     return {"views": views, "view_order": order, "default_view": order[0]["key"],
             "equity": first["equity"], "benchmark": first["benchmark"],          # the default view, as before

@@ -67,14 +67,25 @@ def test_the_drawdown_summary_keeps_the_worst_fall_in_each_period():
     assert min(views["views"]["weekly"]["drawdown"]["y"]) == pytest.approx(-10.0)
 
 
-def test_a_very_large_bar_series_leaves_the_bar_view_out():
+def test_a_very_long_bar_series_is_thinned_not_dropped_and_says_so():
+    eq = intraday()
     old = D.MAX_BAR_POINTS
     try:
         D.MAX_BAR_POINTS = 100
-        views = D.chart_views_json(intraday(), None, None, None, "5m")
+        views = D.chart_views_json(eq, None, None, None, "5m")
     finally:
         D.MAX_BAR_POINTS = old
-    assert "bars" not in views["views"] and views["default_view"] == "daily"
+    bars = views["views"]["bars"]["equity"]
+    assert "bars" in views["views"] and views["default_view"] == "bars"
+    assert len(bars["x"]) <= 100 and bars["x"][-1] == eq.index[-1].tz_convert("America/New_York").strftime("%Y-%m-%d %H:%M")
+    assert [o["label"] for o in views["view_order"]][0].startswith("5m bars (1 in ")
+
+
+def test_thin_bars_keeps_the_last_bar_and_leaves_short_series_alone():
+    short = intraday(days=1)
+    assert D.thin_bars(short, 1000)[1] == 1 and len(D.thin_bars(short, 1000)[0]) == len(short)
+    kept, step = D.thin_bars(intraday(days=3), 100)
+    assert step == 3 and kept.index[-1] == intraday(days=3).index[-1] and len(kept) <= 100
 
 
 def test_the_range_buttons_follow_the_resolution():

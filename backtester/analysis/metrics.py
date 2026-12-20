@@ -34,6 +34,7 @@ def longest_drawdown_days(equity: pd.Series) -> int:
     """Longest stretch, in calendar days, spent below a previous peak."""
     peaks = equity.cummax()
     longest, start = pd.Timedelta(0), None
+    last_peak = equity.index[0] if len(equity) else None
     for t, under in (equity < peaks).items():
         if under and start is None:
             start = last_peak
