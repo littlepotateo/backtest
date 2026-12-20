@@ -39,7 +39,9 @@ def project(tmp_path, monkeypatch):
     shutil.copy(ROOT / "strategies" / "examples" / "sma_cross.py", tmp_path / "strategies" / "examples" / "sma_cross.py")
     run = tmp_path / "runs" / RUN
     run.mkdir(parents=True)
-    (run / "meta.json").write_text(json.dumps({"strategy": "SmaCross", "strategy_file": "strategies/examples/sma_cross.py"}))
+    (run / "meta.json").write_text(json.dumps({"strategy": "SmaCross", "strategy_file": "strategies/examples/sma_cross.py",
+                                               "benchmark": "SPY", "config": {"initial_cash": 100000, "start": "2016-01-04"},
+                                               "period": {"start": "2016-01-04T14:30:00+00:00"}}))
     (run / "metrics.json").write_text(json.dumps({"total_return": 0.1, "trades": 4}))
     (run / "validation.json").write_text(json.dumps({"flags": [{"severity": "high", "test": "trades", "message": "Only 4 closed trades."}]}))
     (run / "explanation.md").write_text("The strategy made 10%.")
@@ -127,3 +129,41 @@ def test_the_route_says_when_claude_is_missing(project, monkeypatch):
     client = TestClient(create_app(project), raise_server_exceptions=False)
     r = client.post(f"/api/runs/{RUN}/improve")
     assert r.json()["code"] == "BT-CLAUDE-001"
+
+
+class FakeJobs:
+    def __init__(self):
+        self.forms = []
+
+    def start(self, form):
+        self.forms.append(form)
+        return "abc123def456"
+
+
+def test_the_proposal_records_the_original_settings(project, monkeypatch):
+    fake_claude(monkeypatch, {"diagnosis": DIAG, "hypotheses": HYP, "draft": None, "no_change_reason": "fine"})
+    claude_jobs.improve_job(project, RUN, project / "data" / "cache", lambda s: None)
+    settings = json.loads((project / "runs" / RUN / "improvement.json").read_text())["settings"]
+    assert settings["cash"] == 100000 and settings["benchmark"] == "SPY" and settings["start"] == "2016-01-04"
+
+
+def test_an_approved_draft_is_validated_with_the_original_settings_and_the_job_is_recorded(project, monkeypatch):
+    monkeypatch.setattr(store, "dry_run", lambda *a, **k: {"ok": True, "warning": None})   # approval is the one time it runs
+    fake_claude(monkeypatch, {"diagnosis": DIAG, "draft": {"name": "sma_cross_v2", "code": IMPROVED, "description": "d",
+                                                             "edge": "e", "assumptions": []}})
+    claude_jobs.improve_job(project, RUN, project / "data" / "cache", lambda s: None)
+    store.approve(project, "strategies/pending/sma_cross_v2.py", project / "data" / "cache")
+    jobs = FakeJobs()
+    job = claude_jobs.link_approved_draft(project, jobs, "strategies/user/sma_cross_v2.py")
+    assert job == "abc123def456"
+    form = jobs.forms[0]
+    assert form["strategy"] == "strategies/user/sma_cross_v2.py" and form["benchmark"] == "SPY" and float(form["cash"]) == 100000
+    imp = json.loads((project / "runs" / RUN / "improvement.json").read_text())
+    assert imp["draft_validation"]["job"] == job and imp["draft_validation"]["draft"] == "strategies/user/sma_cross_v2.py"
+
+
+def test_a_draft_that_did_not_come_from_a_run_is_not_linked(project):
+    (project / "strategies" / "user").mkdir(parents=True, exist_ok=True)
+    shutil.copy(project / "strategies" / "examples" / "sma_cross.py", project / "strategies" / "user" / "plain.py")
+    jobs = FakeJobs()
+    assert claude_jobs.link_approved_draft(project, jobs, "strategies/user/plain.py") is None and jobs.forms == []

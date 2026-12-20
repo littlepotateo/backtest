@@ -450,7 +450,13 @@ def register(app: FastAPI, ctx) -> None:
         data = await body(request)
         rel = str(data.get("path", ""))
         S_store._safe_rel(ctx.root, rel, ("pending",))              # refuse at once what is not a pending draft
-        run = lambda log: S_store.approve(ctx.root, rel, ctx.cache_dir)
+        def run(log):
+            new = S_store.approve(ctx.root, rel, ctx.cache_dir)
+            log(f"Approved {new}.")
+            job = claude_jobs.link_approved_draft(ctx.root, ctx.jobs, new)
+            if job:
+                log(f"Validating it with the original run's settings (job {job}). Its run page will link the comparison.")
+            return {"path": new, "validation_job": job}
         return {"task_id": tasks.submit(f"Check and approve {Path(rel).stem[:40]}", run)}
 
     @app.post("/api/strategies/reject")
