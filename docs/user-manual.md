@@ -62,7 +62,7 @@ OpenAlex. Run it first whenever a download fails.
 |---|---|
 | `bt fetch-yahoo SPY --start 2005-01-01` | Downloads daily bars for a symbol into the cache. `--interval` and `--end` are also available. |
 | `bt fetch-rates` | Downloads the 13-week Treasury bill yield used for idle-cash and margin interest. |
-| `bt import-csv SYMBOL INTERVAL FILE` | Loads bars from your own CSV. Use `--source` and `--adjusted` to describe the file. |
+| `bt import-csv SYMBOL INTERVAL FILE` | Loads bars from your own CSV. Use `--source` and `--adjusted` to describe the file, and `--utc-offset` for the file's clock (a MetaTrader broker on UTC+3 writes 12:35 for 09:35 UTC: pass 3). |
 | `bt ingest-ibkr SYMBOL FILE...` | Loads Interactive Brokers price-history JSON files for a symbol. `--adjusted` sets the adjustment flag. |
 | `bt compare-ibkr` | Compares an IBKR sample with the cached bars. |
 | `bt data` | Lists the cached data sets. |
@@ -71,6 +71,8 @@ OpenAlex. Run it first whenever a download fails.
 The cache is `data/cache/` (Parquet files). Downloads are kept there, so you only need to fetch once.
 
 The Data page of the dashboard does the same downloads with buttons.
+
+**Importing your own files.** Tab-separated exports (such as MetaTrader's, with `<DATE> <TIME> <OPEN>` headers), semicolon-separated and comma-separated CSVs all import. Separate date and time columns are joined, and zero real volume falls back to tick volume. The Data tab has a **time zone** field: enter the file's clock as hours from UTC (0 if the times are already UTC). The value is stored with the dataset. If a file is refused, the message lists the headers it found, so a mismatch is easy to see.
 
 ---
 
@@ -126,6 +128,7 @@ The **Strategies** page (top menu) lists every strategy you can backtest.
 - **Add a strategy:** choose a Python (`.py`) file that defines one class inheriting from `Strategy`, with `universe` and `interval` set. Tick the trust box: the file runs on this computer with your permissions. The file is checked for structure and run once on its own data before it is added (no data is downloaded for you; if the data is missing, the file is still added and the page says it was checked for structure only). Your strategies go into `strategies/user/`.
 - **Drafts:** on the Research page, an analysed paper has a **Draft a strategy for review** button. Claude writes a strategy from the paper's rules into the drafts queue, with the choices the paper does not settle listed. Drafts also appear under "Drafts waiting for your review" here. The draft is only checked for structure when it is created; **Approve** runs it once on its data and moves it into your strategies, and a draft that fails stays in the queue with the reason. **Reject** deletes the draft after you confirm.
 - **Descriptions:** **Describe with Claude** on any strategy writes a short description, the edge it aims at, and its risks, marked as AI-written with the date. Claude reads the strategy's code (and, from the Research page, the paper it is tested against) and cannot change any file; the text is saved in `data/strategy_descriptions.json`. A description you typed for an uploaded strategy is kept and shown above the AI one.
+- **Checks run in the background:** **Add strategy** and **Approve** run the strategy once on its data (the dry run). Both show their progress on the page; a file that fails stays where it was, with the reason. The page refuses a file at once if its structure is wrong, or if it is not a pending draft.
 - **Remove:** moves a strategy you added into `strategies/removed/`. Move the files back by hand to restore it. Shipped examples cannot be removed from the page.
 
 ---
@@ -136,7 +139,9 @@ The **Strategies** page (top menu) lists every strategy you can backtest.
 .venv/bin/bt run strategies/examples/sma_cross.py --start 2006-01-01
 ```
 
-Common options (all commands that run a strategy accept them):
+Common options (all commands that run a strategy accept them). Settings that cannot be used are refused before any data loads, with a message that names the setting (BT-RUN-002): an impossible date, a start after the end, an out-of-range amount, or an unknown parameter.
+
+| `--symbol SYMBOL` | Trade these symbols instead of the strategy's own list (repeat, or separate with commas). Runs whose data does not reach back far enough are refused with the earliest usable start or training end. Option strategies cannot change their symbols. |
 
 | Option | Meaning |
 |---|---|
@@ -153,6 +158,8 @@ Common options (all commands that run a strategy accept them):
 | `--benchmark SYMBOL` | Compare against this symbol. |
 | `--risk-free RATE` | Risk-free rate for the Sharpe ratio. |
 | `--out DIR` | Where to save the run. |
+
+After a run, notes are printed if a symbol in the list was never traded, or if a strategy built on excess returns is run on total-return prices.
 
 Other commands:
 
@@ -198,12 +205,16 @@ Start it with `bt serve` (or the launcher). Pages:
 |---|---|
 | Home (`/`) | See recent runs and status. |
 | New backtest | Pick a strategy, set dates, parameters and costs, and run. |
-| Runs | Browse saved runs. Open one for charts (equity and drawdown, monthly returns), validation, the explanation and option surfaces. |
+| Runs | Browse saved runs, including recent runs that did not finish and why. Open one for charts (equity and drawdown, monthly returns), validation, the explanation and option surfaces. |
 | Compare | Put two runs side by side. The strategy is always the blue series; the benchmark or second run is orange. |
-| Re-run | Run a saved strategy again with changed settings. |
+| Re-run | Run a saved strategy again with changed settings. Only approved strategies can run (drafts never run until approved). |
 | Data | Download prices and rates; see what is cached. |
 | Research | Drop a PDF to analyse a paper; search OpenAlex or Consensus; see requests; browse the paper library (claims, status, linked runs). |
 | Jobs | Watch a background download, run or analysis, and its activity log. |
+
+**Charts.** The growth and drawdown charts show the resolution the strategy's data supports. Intraday strategies (for example 5-minute bars) show their bars with the time of day in New York time, opening on the last five sessions; choose Daily, Weekly or Monthly with the toggle above the chart. Daily strategies open on their last year, with weekly and monthly summaries. The range buttons above each chart set the view, and zooming one chart moves the other. Drawdown summaries show the worst fall in each period. Bar-level charts are left out for runs of more than 60,000 bars; use Daily there.
+
+**Improve with Claude.** On a validated run, the **Improve with Claude** button asks Claude to review the run's results, flags, tests and costs with the strategy's code. The proposal (what is weak and why, the evidence, hypotheses, and the tests to confirm them on other data) is saved with the run. If Claude proposes an improved version, it is saved as a draft beside the original, on the Strategies page for review. The original is kept, and the draft does not run until you approve it.
 
 The server listens on this computer only, and refuses form posts from other websites.
 
