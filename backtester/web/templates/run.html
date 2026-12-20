@@ -63,7 +63,8 @@
     {% if draft_state.run_id %}<a href="/compare?a={{ r.id }}&amp;b={{ draft_state.run_id }}">compare it with this run</a>.
     {% elif draft_state.status == 'running' %}running (<a href="/jobs/{{ draft_state.job }}">progress</a>).
     {% else %}{{ draft_state.status }} (<a href="/jobs/{{ draft_state.job }}">see why</a>).{% endif %}</p>{% endif %}
-  {% if imp.draft %}<p>Improved version saved as a draft: <strong>{{ imp.draft.name }}</strong>. <a href="/strategies">Review it on the Strategies page</a>. It runs only after you approve it.</p>
+  {% if imp.draft and draft_state %}<p>Approved draft: <strong>{{ imp.draft.name }}</strong>, now in your strategies (<a href="/strategies">Strategies page</a>).</p>
+  {% elif imp.draft %}<p>Improved version saved as a draft: <strong>{{ imp.draft.name }}</strong>. <a href="/strategies">Review it on the Strategies page</a>. It runs only after you approve it.</p>
   {% else %}<p class="small">No draft. {{ imp.no_change_reason or 'Claude found nothing that should change.' }}</p>{% endif %}
   {% endif %}
 </div>
