@@ -364,6 +364,12 @@ def test_validate_runs_all_tests_and_serialises(bars, tmp_path):
         assert key in v, key
     assert v["checks"]["lookahead"]["passed"]
     assert v["overfitting"]["trials_recorded"] == 4
+    mb = v["overfitting"]["min_backtest_length"]
+    assert {"independent_trials", "years", "luck_sharpe_annual", "min_years", "enough_history", "trades",
+            "sessions", "intraday", "luck_search"} <= set(mb)
+    assert mb["years"] == pytest.approx(1300 / 252, rel=0.02) and mb["intraday"] is False
+    assert 0 < mb["luck_search"]["p_value"] <= 1
+    assert "haircut_sharpe" in v["overfitting"]
     assert "pbo" in v["skipped"]                                      # only four configurations
     assert all(f["severity"] in ("high", "medium", "info") for f in v["flags"])
     text = json.dumps(to_jsonable(v), default=str)
@@ -389,6 +395,21 @@ def test_flags_fire_on_the_cases_they_describe():
     text = " ".join(f["message"] for f in out)
     assert "could not have had" in text and "likely overfitted" in text and "costs are doubled" in text
     assert out[0]["severity"] == "high"                               # most serious first
+
+
+def test_a_history_too_short_for_the_variants_tried_is_flagged_and_intraday_gets_extra_advice():
+    mb = {"independent_trials": 40.0, "years": 0.4, "observed_sharpe_annual": 1.2, "luck_sharpe_annual": 3.5,
+          "min_years": 8.0, "enough_history": False, "trades": 60, "sessions": 45, "intraday": True,
+          "luck_search": {"n_trials": 40, "p_value": 0.62}}
+    v = {"metrics": {"trades": 60, "total_return": 0.1}, "skipped": {},
+         "overfitting": {"probabilistic_sharpe": 0.99, "min_backtest_length": mb}}
+    text = " ".join(f["message"] for f in flags(v))
+    assert "needs about 8.0 years" in text and "60 trades over 45 sessions" in text and "daily or hourly" in text
+    assert "matches or beats this Sharpe ratio 62% of the time" in text
+    mb.update(intraday=False, enough_history=True)
+    mb["luck_search"]["p_value"] = 0.02
+    text = " ".join(f["message"] for f in flags(v))
+    assert "needs about" not in text and "no skill" not in text
 
 
 def test_cli_validate_optimize_check_and_compare(tmp_path, capsys):

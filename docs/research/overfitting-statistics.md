@@ -89,6 +89,7 @@ size is `√T`; we pass the automatic block length instead.
 | PSR, MinTRL | Every run | Always |
 | DSR | Whenever more than one configuration has been evaluated | `N` = configurations recorded for this strategy across all runs; effective N estimated from the average correlation of trial returns; shown with raw-N and effective-N values |
 | Haircut Sharpe | After a grid optimisation | Bonferroni, Holm and BHY over the grid's configurations; shown beside the DSR |
+| Minimum backtest length, best-of-N luck test | After a grid optimisation | Effective N from trial correlation; years needed to rule out luck for the observed Sharpe; simulated best-of-N p-value; trades and sessions reported |
 | PBO (CSCV) | After a grid optimisation or walk-forward with ≥ 10 configurations | S = 10 |
 | Returns permutation + random-entry | Every `bt validate` | 2,000 permutations, detrended |
 | Masters price-path permutation | Opt-in | 200 re-runs |
@@ -116,6 +117,33 @@ Sharpe ratio. The haircut is `1 - SR_adjusted / SR`.
 - The method is implemented from its closed forms and tested by hand-worked values; it has not been
   checked against the paper's own worked example.
 
+## Minimum backtest length (Bailey, Borwein, López de Prado & Zhu, 2014)
+
+Read from the paper (Eq. 3.1 and 3.2). With `N` independent trials of strategies with no skill and `y`
+years of data, the best in-sample annual Sharpe ratio is expected to be
+
+`E[max_N] ≈ y^(-1/2) * ((1 − γ) * Z⁻¹(1 − 1/N) + γ * Z⁻¹(1 − 1/(N e)))`
+
+with γ the Euler-Mascheroni constant. Solving for `y` at a target Sharpe `S` gives the minimum backtest
+length `MinBTL ≈ (((1 − γ) Z⁻¹(1 − 1/N) + γ Z⁻¹(1 − 1/(N e))) / S)²`, which is below `2 ln(N) / S²`.
+It is a necessary condition, not a sufficient one: a backtest longer than MinBTL can still be overfitted.
+
+- **Implemented:** `luck_sharpe(n, years)` and `min_backtest_years(n, target)` reuse `expected_max_sharpe`
+  (the same expression the deflated Sharpe uses). `N` is the effective trial count, because the paper assumes
+  independent trials and says correlated ones need a dimension reduction; the average-correlation estimate
+  stands in for that.
+- **Simulation beside the formula:** `best_of_n_luck` resamples the strategy's own de-meaned daily returns in
+  blocks, so luck keeps its volatility, fat tails and autocorrelation, and records the best Sharpe over `N`
+  trials. It returns the share of simulations that match the observed Sharpe. Up to 500 trials are simulated.
+- **Short and intraday histories.** The history is also reported as trades and sessions, and a history that
+  is too short is flagged, never failed, with the advice to test the same rule on daily or hourly bars over a
+  longer history. Per-session resampling is already how the headline Monte Carlo works (it resamples daily
+  returns, not bars). Pooling symbols helps only to the extent the pooled series are not correlated, which the
+  effective-trial estimate counts. Fixing the time-of-day window and bar size before the search keeps `N` small;
+  that is a practice, written in the backtest skill, not code.
+- **Limits:** the approximation is for large `N`; for a handful of trials it is rough. The Sharpe ratios are
+  computed from daily returns, so a strategy that trades a few times a month still shows many observations.
+
 ## Known-answer tests
 
 - PSR with `SR = SR*` → 0.5. Normal returns (γ3 = 0, γ4 = 3): denominator is
@@ -129,6 +157,7 @@ Sharpe ratio. The haircut is `1 - SR_adjusted / SR`.
 - Permutation p-value for a random strategy is uniform on [0, 1] over many seeds;
   for a strategy with look-ahead it is ≈ 1/(B + 1).
 - SPA p-value on all-noise rules is not small; with one genuinely superior rule it is.
+- `luck_sharpe(10, 1)` ≈ 1.57, `min_backtest_years(45, 1)` ≈ 5.0 and `min_backtest_years(7, 1)` ≈ 2 (the paper's own examples: 1.57 for ten trials in a year, five years for 45 trials, two for seven).
 - Adjusted p-values: Bonferroni `[0.01, 0.2]` with `m = 2` gives `[0.02, 0.4]`; Holm on `[0.03, 0.01, 0.02]`
   gives `[0.04, 0.03, 0.04]`; BHY on `[0.01, 0.02, 0.03]` gives `0.055` each (hand-worked).
 

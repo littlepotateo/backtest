@@ -121,6 +121,7 @@ def validate(runner: Runner, params: dict | None = None, tests: list[str] | None
             o["deflated_sharpe_effective_trials"] = overfitting.deflated_sharpe(x, n_eff, variance)
             o["haircut_sharpe"] = overfitting.haircut_sharpe(
                 m, chosen=grid_result["best"], rf_per_period=risk_free_rate / TRADING_DAYS)
+            o["min_backtest_length"] = _min_backtest_length(base, x, n_eff, cls, runner.config.timezone, seed)
             if m.shape[1] >= 10:
                 try:
                     o["pbo"] = overfitting.pbo_cscv(m)
@@ -179,6 +180,24 @@ def option_pricing_sensitivity(runner: Runner, params: dict, base) -> dict:
             "sign_changes": min(returns) < 0 < max(returns),
             "note": "Modelled prices, not quotes. For SPY, a level fitted to one day of IBKR quotes "
                     "and a level fitted to the Cboe PutWrite index differ by about 16%."}
+
+
+def _min_backtest_length(base, x, n_eff: float, cls, timezone: str, seed: int) -> dict:
+    """Is the history long enough for the number of variants tried? Reported in years, and also as trades
+    and sessions, since an intraday strategy has many bars but few independent outcomes."""
+    years = len(x) / TRADING_DAYS
+    sd = float(np.std(x, ddof=1)) if len(x) > 1 else 0.0
+    sr = float(np.mean(x) / sd * math.sqrt(TRADING_DAYS)) if sd > 0 else 0.0
+    need = overfitting.min_backtest_years(n_eff, sr) if sr > 0 and n_eff > 1 else None
+    trades = base.trades
+    sessions = (int(pd.to_datetime(trades["entry_time"]).dt.tz_convert(timezone).dt.date.nunique())
+                if len(trades) else 0)
+    return {"independent_trials": n_eff, "years": years, "observed_sharpe_annual": sr,
+            "luck_sharpe_annual": overfitting.luck_sharpe(n_eff, years) if years > 0 else 0.0,
+            "min_years": need, "enough_history": None if need is None else bool(years >= need),
+            "trades": int(len(trades)), "sessions": sessions,
+            "intraday": cls.interval not in ("1d", "1w"),
+            "luck_search": overfitting.best_of_n_luck(x, n_eff, sr, n_sims=300, seed=seed)}
 
 
 def _flag(severity: str, test: str, message: str, kind: str = "finding") -> dict:
@@ -282,6 +301,20 @@ def flags(v: dict) -> list[dict]:
             f.append(_flag("medium" if d["probability"] >= 0.5 else "high", "significance",
                            f"After allowing for about {d['n_trials']:.0f} independent variants tried, the probability "
                            f"of a real edge is {d['probability']:.0%}."))
+        mb = o.get("min_backtest_length")
+        if mb and mb["enough_history"] is False:
+            msg = (f"With about {mb['independent_trials']:.0f} independent variants tried, chance alone is expected to find "
+                   f"an annual Sharpe ratio of {mb['luck_sharpe_annual']:.2f} in {mb['years']:.1f} years of data. This "
+                   f"strategy's {mb['observed_sharpe_annual']:.2f} needs about {mb['min_years']:.1f} years to rule that out.")
+            if mb["intraday"]:
+                msg += (f" It made {mb['trades']} trades over {mb['sessions']} sessions; test the same rule on daily or "
+                        f"hourly bars over a longer history before trusting it.")
+            f.append(_flag("medium", "overfitting", msg))
+        ls = mb["luck_search"] if mb else None
+        if ls and ls.get("p_value", 0) > 0.10:
+            f.append(_flag("medium", "significance",
+                           f"In simulation, the best of {ls['n_trials']} variants with no skill matches or beats this "
+                           f"Sharpe ratio {ls['p_value']:.0%} of the time."))
         if o.get("pbo") and o["pbo"]["pbo"] > 0.4:
             f.append(_flag("high" if o["pbo"]["pbo"] > 0.6 else "medium", "overfitting",
                            f"Probability of backtest overfitting is {o['pbo']['pbo']:.0%}."))
