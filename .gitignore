@@ -11,3 +11,7 @@ research/library/requests/
 data/external/
 strategies/*/*.trials.jsonl
 data/strategy_descriptions.json
+# Tiger credentials must never be committed
+tiger_openapi_config.properties
+tiger_openapi_token.properties
+*.pem

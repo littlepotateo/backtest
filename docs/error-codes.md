@@ -100,6 +100,10 @@ These appear when a paper-trading plan is refused. Nothing is sent when one of t
 | BT-PAPER-003 | One order is larger than the per-order cap. | Lower the target weight or raise the cap deliberately. |
 | BT-PAPER-004 | The targets need more gross exposure than the limit allows. | Lower the target weights or raise the gross limit deliberately. |
 | BT-PAPER-005 | A symbol has no price, so its order cannot be sized. | Check the data for that symbol and run again. |
+| BT-PAPER-006 | The Tiger account is not a paper account. The bridge sends orders to paper accounts only, and there is no setting to change that. | Use the paper account number from the Tiger developer page. |
+| BT-PAPER-007 | The Tiger config file is missing or names no account. | Put the Tiger properties file at `~/.tigeropen/tiger_openapi_config.properties`, set `BACKTEST_TIGER_CONFIG`, or pass `--config`. |
+| BT-PAPER-008 | The Tiger SDK is not installed. | Run `pip install tigeropen` (or `pip install -e ".[tiger]"`). |
+| BT-PAPER-009 | Tiger refused a request or could not be reached. The message gives Tiger's own reason. | Read the reason, check the account has buying power and the market is open, then try again. |
 
 ## Backtest runs (`BT-RUN`)
 

@@ -26,6 +26,9 @@ a plain-language explanation. Python 3.11+, `.venv/bin/python`, command `bt`.
   (accepted by the account holder, not read from IBKR); slippage 1 basis point per fill is an assumption.
 - Work on a branch per stage, open a draft pull request, report limits as plainly as results.
 - The IBKR connector is callable only by Claude, not by Python; data reaches the cache through files.
+- Paper bridge (`backtester/paper/`): sizes target weights to whole shares, refuses a plan that breaks a limit, and sends to a Tiger
+  **paper** account only (no live switch, DAY orders). Python calls Tiger directly, from the account holder's own computer; the Tiger key
+  stays in Tiger's properties file outside the repo and is never read, printed or committed. The IBKR rule above is unchanged.
 - Dashboard charts: strategy is always series 1 (blue), benchmark or second run series 2 (orange); the palette was validated for
   light and dark; look at every new chart in a browser (Playwright is installed) before calling it done.
 - Results are research, not investment advice.

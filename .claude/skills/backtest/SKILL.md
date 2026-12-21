@@ -132,7 +132,9 @@ The dashboard shows the result after "Check for results" or Refresh.
 
 ## Rules of conduct
 
-- Do not run live trading or place orders; this is research only.
+- Do not run live trading, and do not place orders yourself. The only way an order leaves this project is the Tiger paper bridge
+  (`backtester/paper/`), which sends to a Tiger **paper** account only, from the account holder's own computer, when they ask. Never
+  write around it, never add a live-account path, and never put a Tiger key in the repository or a message.
 - Report failures and unverified items as plainly as successes.
 - Commit work in small steps on a branch; open a draft pull request.
 - Fix the hypothesis, parameter ranges, bar size and time-of-day windows before the first run: each extra variant is a trial the

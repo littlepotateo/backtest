@@ -245,6 +245,38 @@ To point the dashboard at a specific program, set `BACKTEST_CLAUDE` to its path.
 Record claims as the paper states them, with page numbers, and mark `--full-text` only when they came from the
 full text. Link a run to the claim it tests.
 
+### Tiger paper-trading bridge (early stage)
+
+This is separate from the research-paper library above. It is the start of a bridge from an approved strategy to a
+**Tiger Brokers paper account**. What exists so far:
+
+- an order layer that turns target weights into whole-share orders and refuses the whole plan if a limit is broken
+  (per-order size, gross exposure, daily loss stop, kill switch);
+- a Tiger adapter that sends DAY orders to a paper account and reads its positions and value;
+- a ledger that records every order sent, one line each, in whatever file the sender points it at (no command sends orders yet);
+- `bt tiger check`, which reads the account and sends nothing.
+
+What does **not** exist yet: nothing turns a strategy's signals into targets, nothing runs on a schedule, and no command
+sends orders. The adapter has been tested against a fake client and against the real Tiger SDK's order builders, but it
+has never been run against Tiger's servers, so your first `bt tiger check` is the first real test.
+
+Set up on your own computer:
+
+```bash
+.venv/bin/pip install -e ".[tiger]"
+.venv/bin/bt tiger check
+```
+
+Put Tiger's properties file (from the Tiger developer page, with your Tiger ID, paper account number and private key) at
+`~/.tigeropen/tiger_openapi_config.properties`, or set `BACKTEST_TIGER_CONFIG` to its path, or pass `--config`. Keep it
+outside the project folder; git is set to ignore `tiger_openapi_config.properties` and `*.pem` as a second guard. Do not paste
+the key into a chat or a pull request.
+
+The bridge refuses any account that is not a paper account (a paper account number is all digits and at least 17 long), and
+there is no setting to change that. Tiger's documentation says paper accounts do not support good-till-cancelled orders, so
+every order is a DAY order. Market orders are the default because they are closest to the backtest's next-open fill; a limit
+order priced a few basis points through the last price is available.
+
 ---
 
 ## 9. When something goes wrong

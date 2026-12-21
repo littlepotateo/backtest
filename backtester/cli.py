@@ -575,6 +575,19 @@ def cmd_compare_ibkr(args):
     print(f"  IBKR volume is {report['volume_ratio_ibkr_to_cache']:.0%} of the cached volume (median)")
 
 
+def cmd_paper_check(args):
+    """Read the Tiger paper account and show it. Sends no orders."""
+    from backtester.paper.tiger import TigerPaperBroker
+    broker = TigerPaperBroker.from_config(args.config)
+    equity, positions = broker.equity(), broker.positions()
+    print(f"Tiger paper account ending {broker.account_tail}")
+    print(f"  Net liquidation value: {equity:,.0f}")
+    print(f"  Open positions: {len(positions)}")
+    for symbol, qty in sorted(positions.items()):
+        print(f"    {symbol}: {qty:+d}")
+    print("No orders were sent.")
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):      # a redirected or legacy console (Windows) must not fail on letters like the fi ligature
         try:
@@ -586,6 +599,13 @@ def main(argv=None):
     sub = p.add_subparsers(dest="command", required=True)
 
     sub.add_parser("data", help="list cached bars").set_defaults(func=cmd_data)
+
+    s = sub.add_parser("tiger", help="Tiger paper-trading bridge (paper accounts only)")
+    ps = s.add_subparsers(dest="tiger_command", required=True)
+    c = ps.add_parser("check", help="read the Tiger paper account and show it; sends no orders")
+    c.add_argument("--config", help="Tiger properties file or folder (default: $BACKTEST_TIGER_CONFIG, else "
+                                    "~/.tigeropen/tiger_openapi_config.properties)")
+    c.set_defaults(func=cmd_paper_check)
 
     s = sub.add_parser("ingest-ibkr", help="load Interactive Brokers price-history JSON files")
     s.add_argument("symbol")
