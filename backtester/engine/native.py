@@ -15,10 +15,18 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 
-from backtester.data.cache import to_utc
+from backtester.data.cache import INTERVAL_SECONDS, to_utc
 from backtester.engine.result import (FILL_COLUMNS, ORDER_COLUMNS, TRADE_COLUMNS,
                                       RunConfig, RunResult)
 from backtester.engine.strategy import Context, Strategy
+
+
+
+def _session_close(day, config: RunConfig) -> pd.Timestamp:
+    """The close of `day` (a date) as a timestamp in the run's timezone."""
+    if config.session_close is None:
+        return pd.Timestamp(f"{day} 00:00", tz=config.timezone) + pd.Timedelta(days=1)
+    return pd.Timestamp(f"{day} {config.session_close}", tz=config.timezone)
 
 
 class _Sim:
@@ -52,13 +60,21 @@ class _Sim:
         self.opt = None                      # OptionBook when the strategy trades options
         self.dividends = 0.0
         self._sessions = {}
+        step = INTERVAL_SECONDS.get(strategy.interval)
+        if step is None:
+            raise ValueError(f"unknown bar interval {strategy.interval!r}")
         for s, df in data.items():
             local = df.index.tz_convert(config.timezone)
             dates = pd.Series(local.date, index=df.index)
             grp = dates.groupby(dates)
+            # "left" counts to the calendar close, not to the last bar in the data: the
+            # data may end early (a cut, a half-day, a gap), and the strategy must not learn that.
+            closes = {d: _session_close(d, config) for d in grp.groups}
+            close_ns = np.array([closes[d].value for d in dates.to_numpy()])
+            left = np.maximum((close_ns - df.index.as_unit("ns").asi8) // (step * 10**9) - 1, 0)
             self._sessions[s] = {"date": dates.to_numpy(),
                                  "into": grp.cumcount().to_numpy(),
-                                 "left": grp.cumcount(ascending=False).to_numpy()}
+                                 "left": left}
 
     # --- views -------------------------------------------------------------------
     def session_info(self, symbol: str, key: str):

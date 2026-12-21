@@ -75,6 +75,25 @@ function drawDrawdown(d, t) {
     line: { color: t.s2, width: 2 }, hovertemplate: '%{y:.1f}%' });
   Plotly.react('drawdown', traces, layout(t, { xaxis: xaxisFor(t, v), yaxis: { gridcolor: t.grid, linecolor: t.grid, ticksuffix: '%', title: { text: 'Fall from peak' } } }), CFG);
 }
+// Zooming or using the range buttons on the growth chart moves the drawdown chart's time axis too, and back.
+let zoomLock = false;
+function linkZoom(a, b) {
+  const ea = $(a), eb = $(b);
+  if (!ea || !eb || !ea.on || !eb.on || ea.dataset.zoomLinked) return;
+  ea.dataset.zoomLinked = '1';
+  const follow = (src, dst) => (ev) => {
+    if (zoomLock) return;
+    let update = null;
+    if (ev['xaxis.autorange'] === true || ev['xaxis.autorange']) update = { 'xaxis.autorange': true };
+    else if (ev['xaxis.range[0]'] !== undefined && ev['xaxis.range[1]'] !== undefined) update = { 'xaxis.range': [ev['xaxis.range[0]'], ev['xaxis.range[1]']] };
+    else if (Array.isArray(ev['xaxis.range']) && ev['xaxis.range'].length === 2) update = { 'xaxis.range': ev['xaxis.range'] };
+    if (!update) return;
+    zoomLock = true;
+    Promise.resolve(Plotly.relayout(dst, update)).finally(() => { zoomLock = false; });
+  };
+  ea.on('plotly_relayout', follow(ea, eb));
+  eb.on('plotly_relayout', follow(eb, ea));
+}
 function drawWalkforward(d, t) {
   if (!$('walkforward') || !d.walkforward.length) return;
   const x = d.walkforward.map((w) => w.window);
@@ -160,7 +179,7 @@ function draw() {
   if ($('chart-data') && !$('compare')) {
     const d = DATA();
     renderViewButtons(d);
-    drawEquity(d, t); drawDrawdown(d, t); drawWalkforward(d, t); drawFan(d, t); drawKelly(d, t); drawCosts(d, t); drawPricing(d, t);
+    drawEquity(d, t); drawDrawdown(d, t); linkZoom('equity', 'drawdown'); drawWalkforward(d, t); drawFan(d, t); drawKelly(d, t); drawCosts(d, t); drawPricing(d, t);
   }
   drawCompare(t);
   drawSurface(t);

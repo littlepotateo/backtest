@@ -50,9 +50,12 @@ class Jobs:
 
     def command(self, form: dict) -> list[str]:
         """Validated argument list; nothing from the form reaches a shell."""
-        strategy = (self.root / form.get("strategy", "")).resolve()
-        if strategy.suffix != ".py" or not strategy.is_file() or (self.root / "strategies").resolve() not in strategy.parents:
-            raise BadRequest("the strategy must be a .py file under strategies/")
+        from backtester.errors import CodedError
+        from backtester.web.strategy_store import runnable_file
+        try:
+            strategy = runnable_file(self.root, form.get("strategy", ""))
+        except CodedError as e:
+            raise BadRequest(str(e))
         cmd = [sys.executable, "-m", "backtester.cli", "--cache", str(self.cache_dir), "validate",
                str(strategy.relative_to(self.root)), "--out", str(self.runs_dir)]
         for key, flag in (("start", "--start"), ("end", "--end")):

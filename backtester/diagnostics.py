@@ -70,6 +70,21 @@ def run_checks(cache: Cache | None = None, network: bool = True) -> list[dict]:
         out.append(_check(label, ok, str(folder), "Check the folder's permissions."))
     n = len(cache.list())
     out.append(_check("Cached datasets", True, f"{n} cached in {cache.root}" if n else f"none yet (looking in {cache.root})"))
+    # Informational: a fresh install is legitimately empty, so these never fail the report.
+    out.append(_check("SPY daily prices", True, "cached" if cache.has("SPY", "1d") else
+                      "not downloaded yet: download SPY on the Data page (most examples trade it)"))
+    out.append(_check("Regime strategy data (FFMKT)", True, "cached" if cache.has("FFMKT", "1d") else
+                      "not downloaded yet: run strategies/regime_optimal/make_data.py (needed only by that strategy)"))
+    try:
+        from backtester import claude_code
+        found = claude_code.find_claude()
+    except Exception:                                       # never let an optional check break the report
+        found = None
+    out.append(_check("Claude Code (optional: analysis, drafts, improvements)", True,
+                      found if found else "not found: the Research and Improve buttons need it",
+                      claude_code.INSTALL_HELP if not found else ""))
+    drafts = len(list((paths.ROOT / "strategies" / "pending").glob("*.py"))) if (paths.ROOT / "strategies" / "pending").exists() else 0
+    out.append(_check("Drafts waiting for review", True, f"{drafts} on the Strategies page" if drafts else "none"))
     if network:
         out.append(_reach("https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=1d&interval=1d", "Yahoo Finance (prices)"))
         out.append(_reach("https://api.openalex.org/works?per-page=1&select=id", "OpenAlex (paper search)"))

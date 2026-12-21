@@ -69,7 +69,7 @@ def create_app(root: str | Path | None = None) -> FastAPI:
     templates.env.globals["missing_packages"] = diagnostics.missing_packages()
     jobs = Jobs(root, runs_dir, cache_dir)
     tasks = Tasks()
-    env = SimpleNamespace(root=root, cache_dir=cache_dir, runs_dir=runs_dir, lib_dir=lib_dir, tasks=tasks)
+    env = SimpleNamespace(root=root, cache_dir=cache_dir, runs_dir=runs_dir, lib_dir=lib_dir, tasks=tasks, jobs=jobs)
     cache = Cache(cache_dir)
 
     @app.middleware("http")
@@ -156,9 +156,17 @@ def create_app(root: str | Path | None = None) -> FastAPI:
             strategy_ok = True
         except Exception:                      # the file moved or was removed: the button says so instead of failing the page
             strategy_ok = False
+        draft_state = None
+        dv = (r.get("improvement") or {}).get("draft_validation")
+        if dv:
+            try:
+                st = jobs.status(dv["job"])
+                draft_state = {"job": dv["job"], "status": st.get("status"), "run_id": st.get("run_id")}
+            except BadRequest:
+                draft_state = {"job": dv["job"], "status": "not found", "run_id": None}
         return page(request, "run.html", r=r, v=v, charts=charts, option_dates=option_dates,
                     trades=trades.to_dict(orient="records"), tests=v.get("tests_run", []),
-                    can_improve=bool(r["validation"]) and strategy_ok)
+                    can_improve=bool(r["validation"]) and strategy_ok, draft_state=draft_state)
 
     @app.get("/api/run/{run_id}/surface")
     def surface(run_id: str, kind: str, date: str, what: str = "gamma", right: str = "C"):

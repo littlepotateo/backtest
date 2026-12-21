@@ -181,8 +181,10 @@ class Context:
         return int(self._sim.session_info(symbol, "into"))
 
     def bars_left_in_session(self, symbol: str) -> int:
-        """Bars remaining today after the current one. An order placed when this is 1
-        fills at the open of the day's last bar."""
+        """Bars remaining before today's close after the current one, counted to the
+        calendar close (RunConfig.session_close, 16:00 New York by default), not to the last
+        bar in the data, so it never reveals a short day or a data cut. An order placed when
+        this is 1 fills at the open of the last bar before the close."""
         return int(self._sim.session_info(symbol, "left"))
 
     # --- account ------------------------------------------------------------------

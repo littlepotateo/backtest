@@ -76,11 +76,11 @@ document.getElementById('upload-form').addEventListener('submit', async (ev) => 
   ev.preventDefault();
   const status = document.getElementById('upload-status');
   status.textContent = 'Checking the file…';
-  const r = await fetch('/api/strategies/upload', { method: 'POST', body: new FormData(ev.target) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { status.textContent = (j.error || 'The file was not added.') + (j.code ? ' (' + j.code + ')' : ''); return; }
-  status.textContent = 'Added' + (j.warning ? '. ' + j.warning : '.');
-  setTimeout(() => location.reload(), 900);
+  try {
+    const { task_id } = await API.upload('/api/strategies/upload', new FormData(ev.target));
+    await followTask(task_id, document.getElementById('describe-activity'), 'Check and add the strategy');
+    location.reload();
+  } catch (e) { status.textContent = e.message; }
 });
 document.addEventListener('click', async (ev) => {
   const btn = ev.target.closest('button[data-action]');
@@ -97,7 +97,8 @@ document.addEventListener('click', async (ev) => {
       if (!confirm('Remove this strategy? It moves to strategies/removed and can be restored by moving it back.')) return;
       await post('/api/strategies/remove', { path, confirm: true });
     } else if (action === 'approve') {
-      await post('/api/strategies/approve', { path });
+      const { task_id } = await post('/api/strategies/approve', { path });
+      await followTask(task_id, document.getElementById('describe-activity'), `Check and approve ${path.split('/').pop()}`);
     } else if (action === 'reject') {
       if (!confirm('Delete this draft? This cannot be undone.')) return;
       await post('/api/strategies/reject', { path, confirm: true });

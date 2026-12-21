@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import re
 import sys
 import traceback
 from datetime import datetime, timezone
@@ -208,12 +209,43 @@ def _symbol_list(values) -> list[str]:
     return out
 
 
+# The same bounds the dashboard's form enforces, so the command line and the dashboard refuse the same settings.
+SETTING_LIMITS = {"cash": (1_000, 1e10, "starting cash"), "cost_multiplier": (0, 20, "cost multiplier"),
+                  "risk_free": (-0.05, 0.5, "risk-free rate"), "paths": (100, 20_000, "Monte Carlo paths"),
+                  "synthetic": (0, 500, "synthetic histories")}
+
+
+def _check_settings(args) -> None:
+    """Refuse settings that cannot be used, before any data is loaded, with a message that names the setting."""
+    import datetime as dt
+    for name in ("start", "end"):
+        value = getattr(args, name, None)
+        if value:
+            try:
+                dt.date.fromisoformat(value)
+            except ValueError:
+                raise CodedError(f"The {name} date must be a real date like 2020-01-31 (got {value!r}).", "BT-RUN-002")
+    if getattr(args, "start", None) and getattr(args, "end", None) and args.start > args.end:
+        raise CodedError(f"The start date {args.start} is after the end date {args.end}.", "BT-RUN-002")
+    for attr, (low, high, label) in SETTING_LIMITS.items():
+        value = getattr(args, attr, None)
+        if value is not None and not low <= float(value) <= high:
+            raise CodedError(f"The {label} must be between {low:g} and {high:g} (got {value:g}).", "BT-RUN-002")
+    benchmark = getattr(args, "benchmark", None)
+    if benchmark and not re.match(r"^[A-Za-z0-9^.-]{1,12}$", benchmark):
+        raise CodedError(f"The benchmark must be a ticker symbol (got {benchmark!r}).", "BT-RUN-002")
+
+
 def _setup(args):
     """Strategy class, parameters, runner (data loaded) and benchmark series from run options."""
     from backtester.data.coverage import coverage
+    _check_settings(args)
     cls = load_strategy_class(args.strategy)
     params = _parse_params(args.param)
-    cls(**params)                                   # validates parameter names early
+    try:
+        cls(**params)                               # validates parameter names early
+    except ValueError as e:
+        raise CodedError(str(e), "BT-RUN-002")
     symbols = _symbol_list(getattr(args, "symbol", None))
     if symbols:
         try:
@@ -221,7 +253,8 @@ def _setup(args):
         except ValueError as e:
             raise CodedError(str(e), "BT-RUN-002")
     cache = Cache(args.cache)
-    cov = coverage(cls, params, list(cls.universe), cls.interval, args.start, cache, options=bool(cls.options_on))
+    cov = coverage(cls, params, list(cls.universe), cls.interval, args.start, cache, options=bool(cls.options_on),
+                   end=getattr(args, "end", None))
     if not cov["ok"]:
         raise CodedError(cov["problems"][0], "BT-RUN-002")
     costs = CostModel.from_toml(args.costs).scaled(args.cost_multiplier)
@@ -389,7 +422,7 @@ def format_validation(v: dict) -> str:
 
 
 def cmd_validate(args):
-    from backtester.analysis.findings import ALL_TESTS, CHEAP_TESTS, to_jsonable, validate
+    from backtester.analysis.findings import CHEAP_TESTS, to_jsonable, validate
     cls, params, runner, benchmark, bench_symbol = _setup(args)
     tests = args.tests.split(",") if args.tests else list(CHEAP_TESTS)
     if args.synthetic and "synthetic" not in tests:

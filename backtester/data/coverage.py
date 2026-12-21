@@ -14,7 +14,8 @@ def _day(value) -> str:
     return (str(value or "") or "")[:10]
 
 
-def coverage(cls, params: dict, symbols: list[str], interval: str, start: str | None, cache, *, options: bool = False) -> dict:
+def coverage(cls, params: dict, symbols: list[str], interval: str, start: str | None, cache, *, options: bool = False,
+             end: str | None = None) -> dict:
     """{"ok": bool, "problems": [str], "earliest_start": str|None, "earliest_train_end": str|None, "needed_from": str|None}.
 
     `problems` are plain sentences, each saying what to change. The earliest dates are given only when every symbol is cached."""
@@ -33,6 +34,14 @@ def coverage(cls, params: dict, symbols: list[str], interval: str, start: str | 
     deadline = min(d for d in (start, needed) if d) if (start or needed) else None
     earliest_start = (pd.Timestamp(latest) + pd.Timedelta(days=OPTIONS_WARMUP_DAYS if options else WARMUP_DAYS)).strftime("%Y-%m-%d")
     earliest_train_end = (pd.Timestamp(latest) + pd.DateOffset(months=13)).strftime("%Y-%m-%d") if needed else None
+    lasts = {s: _day(cache.meta(s, interval).get("end")) for s in firsts}
+    if start and lasts:
+        ended = sorted(s for s, last in lasts.items() if last and last < start)
+        if ended:
+            problems.append(f"{ended[0]} data ends {lasts[ended[0]]}, before the run's start {start}. "
+                            f"Choose a start on or before {lasts[ended[0]]}, or a symbol with newer data.")
+    if end and start and end < start:
+        problems.append(f"The end date {end} is before the start date {start}.")
     if deadline:
         late = sorted(s for s, first in firsts.items() if first > deadline)
         if late:

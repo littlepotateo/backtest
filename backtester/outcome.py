@@ -85,6 +85,8 @@ def from_exception(exc: BaseException, strategy_path: str | None) -> Outcome:
                        code=exc.code)
     if isinstance(exc, CodedError):
         return failure("input_error", str(exc), "Change the setting named above and run again.", code=exc.code)
+    if isinstance(exc, ValueError) and str(exc).startswith(("the start date is after", "the start date must")):
+        return failure("input_error", str(exc), "Choose a start date that falls within the data, then run again.")
 
     if strategy_path:
         target = os.path.abspath(strategy_path)

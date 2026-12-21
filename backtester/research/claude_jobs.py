@@ -397,13 +397,45 @@ def improve_job(root: Path, run_id: str, cache_dir: Path, log: Callable[[str], N
         except CodedError as e:
             raise ClaudeError(f"Claude's improved version did not pass the structure check, so nothing was saved: {e}", "BT-RUN-002")
         draft = {"name": name, "path": saved["path"]}
+    config = meta.get("config") or {}
+    period = (meta.get("period") or {}).get("start") or ""
+    settings = {"start": str(config.get("start") or period[:10] or ""), "end": str(config.get("end") or ""),
+                "cash": float(config.get("initial_cash") or 100_000), "benchmark": meta.get("benchmark") or ""}
     improvement = {"run": run_id, "strategy": rel, "created": date.today().isoformat(), "diagnosis": diagnosis,
                    "hypotheses": hypotheses, "tests_to_confirm": tests, "no_change_reason": "" if draft else no_change,
-                   "draft": draft}
+                   "draft": draft, "settings": settings}
     (d / "improvement.json").write_text(json.dumps(improvement, indent=2), encoding="utf-8")
     (d / "improvement.md").write_text(_improvement_markdown(improvement), encoding="utf-8")
     log("Saved the proposal to the run." + (f" The draft {draft['name']} is in the review queue." if draft else ""))
     return {"run": run_id, "drafted": draft is not None, "draft": draft}
+
+
+def link_approved_draft(root: Path, jobs, new_rel: str) -> str | None:
+    """After a draft that came from an improvement is approved: validate it with the original run's settings, and record
+    the validation job on that run's proposal, so the run page can offer the comparison once it finishes. Returns the job
+    id, or None when the draft did not come from a run."""
+    p = (root / new_rel).resolve()
+    side = p.with_suffix(".meta.json")
+    meta = json.loads(side.read_text(encoding="utf-8")) if side.exists() else {}
+    run_id = meta.get("improves")
+    if not run_id:
+        return None
+    try:
+        from backtester.web import data as D
+        d = D.safe_run_dir(root / "runs", run_id)
+    except D.NotFound:
+        return None
+    imp_path = d / "improvement.json"
+    if not imp_path.exists():
+        return None
+    imp = json.loads(imp_path.read_text(encoding="utf-8"))
+    s = imp.get("settings") or {}
+    form = {"strategy": new_rel, "start": s.get("start", ""), "end": s.get("end", ""), "cash": str(s.get("cash", 100_000)),
+            "benchmark": s.get("benchmark", ""), "risk_free": "0.02", "cost_multiplier": "1"}
+    job = jobs.start(form)
+    imp["draft_validation"] = {"job": job, "draft": new_rel, "started": date.today().isoformat()}
+    imp_path.write_text(json.dumps(imp, indent=2), encoding="utf-8")
+    return job
 
 
 def _improvement_markdown(imp: dict) -> str:
