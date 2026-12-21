@@ -39,6 +39,9 @@
 - **Purging**: if a strategy's trades or labels span the IS/OOS boundary, drop (purge) the
   overlap so IS optimisation does not see outcomes that fall in OOS (López de Prado,
   *Advances in Financial Machine Learning*, 2018, ch. 7).
+  Implemented as `purge_days` on `make_windows` and `walk_forward` (default 0): a gap in days between
+  the in-sample end and the out-of-sample start. It drops in-sample returns inside the gap; it does not
+  remove individual trades. Set it to at least the strategy's longest holding period in days.
 - Every parameter set evaluated counts as a trial for the deflated Sharpe ratio
   (see overfitting-statistics.md).
 

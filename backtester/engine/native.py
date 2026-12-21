@@ -59,6 +59,8 @@ class _Sim:
         self.warnings: Counter = Counter()
         self.opt = None                      # OptionBook when the strategy trades options
         self.dividends = 0.0
+        if config.participation_cap is not None and not config.participation_cap > 0:
+            raise ValueError("participation_cap must be a positive share of volume, or None")
         self._sessions = {}
         step = INTERVAL_SECONDS.get(strategy.interval)
         if step is None:
@@ -157,8 +159,28 @@ class _Sim:
                 continue
             qty = self.pending.pop(symbol)
             self.waited.pop(symbol, None)
+            qty = self._participation_limit(symbol, qty)
+            if qty == 0:
+                continue
             raw = float(self.arrays[symbol][price_field][self.cursor[symbol]])
             self._fill(symbol, qty, raw)
+
+    def _participation_limit(self, symbol: str, qty: float) -> float:
+        """Reduce a fill to the participation cap, measured against the previous bar's volume."""
+        cap = self.config.participation_cap
+        if cap is None:
+            return qty
+        j = self.cursor[symbol]
+        volume = self.arrays[symbol].get("volume")
+        if volume is None or j < 1:
+            return qty
+        limit = cap * float(volume[j - 1])
+        if not self.config.fractional_shares:
+            limit = math.floor(limit + 1e-9)
+        if abs(qty) > limit:
+            self.warnings["orders_reduced_for_participation"] += 1
+            return math.copysign(max(limit, 0.0), qty)
+        return qty
 
     def _fill(self, symbol: str, qty: float, raw_price: float, free: bool = False) -> None:
         cfg, costs = self.config, self.config.costs
@@ -254,6 +276,8 @@ class NativeBackend:
         for s, df in data.items():
             if "dividend" in df.columns:
                 sim.arrays[s]["dividend"] = df["dividend"].to_numpy()
+            if "volume" in df.columns:
+                sim.arrays[s]["volume"] = df["volume"].to_numpy(dtype=float)
         if option_models:
             from backtester.engine.options_book import OptionBook
             sim.opt = OptionBook(sim, option_models, config.option_fee_per_contract,

@@ -88,6 +88,7 @@ size is `√T`; we pass the automatic block length instead.
 |---|---|---|
 | PSR, MinTRL | Every run | Always |
 | DSR | Whenever more than one configuration has been evaluated | `N` = configurations recorded for this strategy across all runs; effective N estimated from the average correlation of trial returns; shown with raw-N and effective-N values |
+| Haircut Sharpe | After a grid optimisation | Bonferroni, Holm and BHY over the grid's configurations; shown beside the DSR |
 | PBO (CSCV) | After a grid optimisation or walk-forward with ≥ 10 configurations | S = 10 |
 | Returns permutation + random-entry | Every `bt validate` | 2,000 permutations, detrended |
 | Masters price-path permutation | Opt-in | 200 re-runs |
@@ -97,6 +98,23 @@ size is `√T`; we pass the automatic block length instead.
   configuration ever backtested, so DSR's `N` is honest across sessions.
 - Explanation wording: PSR/DSR are reported as probabilities ("72% chance the true
   Sharpe is above zero after accounting for 40 variants tried"), never as pass/fail.
+
+## Haircut Sharpe (Harvey & Liu, 2015)
+
+Each configuration's Sharpe ratio becomes a t-statistic, `t = SR * sqrt(n)` with `SR` per period,
+and a two-sided p-value. The p-values of all configurations are adjusted for the number of tests,
+the chosen configuration's adjusted p-value is turned back into a t-statistic, and then into a
+Sharpe ratio. The haircut is `1 - SR_adjusted / SR`.
+
+- **Bonferroni:** `m * p`. **Holm:** step-down, never decreasing up the ranks, so equal to Bonferroni
+  for the top-ranked configuration. **BHY:** Benjamini-Hochberg-Yekutieli, `m * c(m) / rank * p` with
+  `c(m) = 1 + 1/2 + ... + 1/m`, then a running minimum from the worst rank up.
+- Counts only the configurations in the grid's return matrix. Variants recorded in the trial ledger but
+  not in this matrix are not counted here (the DSR does count them), so this is a floor on the haircut.
+- Treats the configurations' p-values as given by their own returns; it does not model correlation
+  between them beyond what BHY allows for.
+- The method is implemented from its closed forms and tested by hand-worked values; it has not been
+  checked against the paper's own worked example.
 
 ## Known-answer tests
 
@@ -111,6 +129,8 @@ size is `√T`; we pass the automatic block length instead.
 - Permutation p-value for a random strategy is uniform on [0, 1] over many seeds;
   for a strategy with look-ahead it is ≈ 1/(B + 1).
 - SPA p-value on all-noise rules is not small; with one genuinely superior rule it is.
+- Adjusted p-values: Bonferroni `[0.01, 0.2]` with `m = 2` gives `[0.02, 0.4]`; Holm on `[0.03, 0.01, 0.02]`
+  gives `[0.04, 0.03, 0.04]`; BHY on `[0.01, 0.02, 0.03]` gives `0.055` each (hand-worked).
 
 ## Sources
 

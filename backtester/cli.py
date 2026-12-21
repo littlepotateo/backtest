@@ -212,7 +212,7 @@ def _symbol_list(values) -> list[str]:
 # The same bounds the dashboard's form enforces, so the command line and the dashboard refuse the same settings.
 SETTING_LIMITS = {"cash": (1_000, 1e10, "starting cash"), "cost_multiplier": (0, 20, "cost multiplier"),
                   "risk_free": (-0.05, 0.5, "risk-free rate"), "paths": (100, 20_000, "Monte Carlo paths"),
-                  "synthetic": (0, 500, "synthetic histories")}
+                  "synthetic": (0, 500, "synthetic histories"), "participation_cap": (0.0001, 1.0, "participation cap")}
 
 
 def _check_settings(args) -> None:
@@ -261,7 +261,8 @@ def _setup(args):
     config = RunConfig(start=args.start, end=args.end, initial_cash=args.cash, costs=costs,
                        fill=args.fill, max_leverage=args.max_leverage,
                        allow_short=not args.no_short, use_adjusted=not args.raw_prices,
-                       cash_interest=not args.no_cash_interest)
+                       cash_interest=not args.no_cash_interest,
+                       participation_cap=getattr(args, "participation_cap", None))
     runner = Runner(cls, config, cache=cache, backend=args.backend)
     bench_symbol = args.benchmark or cls.universe[0]
     benchmark = None
@@ -389,6 +390,13 @@ def format_validation(v: dict) -> str:
             d, raw = o["deflated_sharpe_effective_trials"], o["deflated_sharpe_raw_trials"]
             lines.append(f"    after {raw['n_trials']:.0f} variants tried (~{d['n_trials']:.1f} independent): "
                          f"{_pct(d['probability'])} (raw count: {_pct(raw['probability'])})")
+        if "haircut_sharpe" in o:
+            h = o["haircut_sharpe"]
+            adj = h["by_method"]
+            lines.append(f"    haircut Sharpe over {h['trials']} configurations: {h['sharpe_annual']:.2f} raw, "
+                         f"{adj['bonferroni']['adjusted_sharpe_annual']:.2f} after Bonferroni, "
+                         f"{adj['holm']['adjusted_sharpe_annual']:.2f} after Holm, "
+                         f"{adj['bhy']['adjusted_sharpe_annual']:.2f} after BHY")
         if "pbo" in o:
             lines.append(f"    probability of backtest overfitting: {_pct(o['pbo']['pbo'])}")
         if "spa" in o:
@@ -614,6 +622,8 @@ def main(argv=None):
         s.add_argument("--cost-multiplier", type=float, default=1.0)
         s.add_argument("--fill", choices=["next_open", "close"], default="next_open")
         s.add_argument("--max-leverage", type=float, default=1.0)
+        s.add_argument("--participation-cap", type=float, default=None, metavar="SHARE",
+                       help="limit each fill to this share of the previous bar's volume, e.g. 0.05 (default: no cap)")
         s.add_argument("--no-short", action="store_true")
         s.add_argument("--no-cash-interest", action="store_true")
         s.add_argument("--raw-prices", action="store_true", help="ignore dividend adjustment")

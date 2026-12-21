@@ -38,6 +38,9 @@ class RunConfig:
     # day or a data cut before it happens. None means midnight (24-hour markets).
     # 16:00 New York is an assumption for US equities and ETFs (no early-close calendar).
     session_close: str | None = "16:00"
+    # Largest fill as a share of the previous bar's volume (None: no cap). Each order is
+    # reduced to the cap and the rest is dropped, so a strategy must place again to trade more.
+    participation_cap: float | None = None
     fill_delay_bars: int = 0          # extra bars an order waits before filling (stress test)
     cash_interest: bool = True        # idle cash earns benchmark - cash_spread (IBKR Lite)
     cash_spread: float = 0.01

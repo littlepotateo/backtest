@@ -119,6 +119,8 @@ def validate(runner: Runner, params: dict | None = None, tests: list[str] | None
             o["trials_recorded"] = n_raw
             o["deflated_sharpe_raw_trials"] = overfitting.deflated_sharpe(x, n_raw, variance)
             o["deflated_sharpe_effective_trials"] = overfitting.deflated_sharpe(x, n_eff, variance)
+            o["haircut_sharpe"] = overfitting.haircut_sharpe(
+                m, chosen=grid_result["best"], rf_per_period=risk_free_rate / TRADING_DAYS)
             if m.shape[1] >= 10:
                 try:
                     o["pbo"] = overfitting.pbo_cscv(m)
