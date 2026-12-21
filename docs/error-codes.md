@@ -89,18 +89,6 @@ Codes are stable: a code never changes meaning. The test suite checks that every
 | BT-LIB-001 | `research/library/index.json` is damaged and cannot be read. | Open it in a text editor to fix it, or rename it to start an empty library; saved PDFs are kept. |
 | BT-FILE-001 | A file could not be read or written because of a text-encoding problem (typical on Windows with letters such as the "fi" ligature in a paper). | Restart with `start.bat` / `start.sh`, which switch the program to UTF-8. |
 
-## Paper bridge (`BT-PAPER`)
-
-These appear when a paper-trading plan is refused. Nothing is sent when one of them is raised: a plan is all or nothing.
-
-| Code | Meaning | What to do |
-|---|---|---|
-| BT-PAPER-001 | The kill switch is on, so no orders are sent. | Remove the kill-switch file when you want orders to resume. |
-| BT-PAPER-002 | Equity is down more than the daily loss stop since the start of the day, so no new orders are sent. | Wait for the next day, or review the strategy before resuming. |
-| BT-PAPER-003 | One order is larger than the per-order cap. | Lower the target weight or raise the cap deliberately. |
-| BT-PAPER-004 | The targets need more gross exposure than the limit allows. | Lower the target weights or raise the gross limit deliberately. |
-| BT-PAPER-005 | A symbol has no price, so its order cannot be sized. | Check the data for that symbol and run again. |
-
 ## Backtest runs (`BT-RUN`)
 
 These appear on the run status page. The page says which of the four it is in plain words; the code lets you look it up.
