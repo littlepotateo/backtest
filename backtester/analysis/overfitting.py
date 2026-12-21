@@ -73,6 +73,67 @@ def effective_trials(returns_matrix: pd.DataFrame) -> float:
     return float(1 + (n - 1) * (1 - min(max(avg, 0.0), 1.0)))
 
 
+# --- Haircut Sharpe (Harvey & Liu) ----------------------------------------------------
+
+HAIRCUT_METHODS = ("bonferroni", "holm", "bhy")
+
+
+def adjusted_p_values(p, method: str) -> np.ndarray:
+    """Multiple-testing adjusted p-values for `m` tests, in the order given.
+
+    bonferroni: m * p. holm: step-down, never decreasing up the ranks. bhy: Benjamini-Hochberg-
+    Yekutieli, which multiplies by c(m) = 1 + 1/2 + ... + 1/m for dependent tests."""
+    p = np.asarray(p, dtype=float)
+    m = len(p)
+    if m <= 1:
+        return p.copy()
+    if method == "bonferroni":
+        return np.minimum(1.0, m * p)
+    order = np.argsort(p)
+    ps = p[order]
+    ranks = np.arange(1, m + 1)
+    if method == "holm":
+        adj = np.maximum.accumulate(np.minimum(1.0, (m - ranks + 1) * ps))
+    elif method == "bhy":
+        c = float(np.sum(1.0 / ranks))
+        adj = np.minimum.accumulate((np.minimum(1.0, m * c / ranks * ps))[::-1])[::-1]
+    else:
+        raise ValueError(f"method must be one of {HAIRCUT_METHODS}")
+    out = np.empty(m)
+    out[order] = adj
+    return out
+
+
+def haircut_sharpe(returns_matrix: pd.DataFrame, chosen, rf_per_period: float = 0.0,
+                   method: str = "bonferroni") -> dict:
+    """The chosen configuration's Sharpe ratio after multiple-testing adjustment.
+
+    Each column is one configuration. The t-statistic of each is turned into a two-sided
+    p-value, adjusted for all columns, and converted back to a Sharpe ratio. The haircut is
+    the share of the Sharpe that the adjustment removes. Column order and values are used as
+    given; trials that were never recorded in the matrix are not counted."""
+    if method not in HAIRCUT_METHODS:
+        raise ValueError(f"method must be one of {HAIRCUT_METHODS}")
+    x = returns_matrix - rf_per_period
+    n = len(x)
+    sr = (x.mean() / x.std(ddof=1)).replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    t = sr * math.sqrt(n)
+    p = 2 * norm.sf(np.abs(t.to_numpy()))
+    i = list(returns_matrix.columns).index(chosen)
+    sr_chosen = float(sr.iloc[i])
+    by_method = {}
+    for name in HAIRCUT_METHODS:
+        adj = float(adjusted_p_values(p, name)[i])
+        sr_adj = float(norm.isf(adj / 2) / math.sqrt(n))
+        hc = 1 - sr_adj / sr_chosen if sr_chosen > 0 else None
+        by_method[name] = {"adjusted_p": adj,
+                           "adjusted_sharpe_annual": sr_adj * math.sqrt(TRADING_DAYS),
+                           "haircut_percent": None if hc is None else float(max(0.0, min(1.0, hc)))}
+    return {"sharpe_annual": sr_chosen * math.sqrt(TRADING_DAYS), "t_stat": float(t.iloc[i]),
+            "trials": len(returns_matrix.columns), "method": method,
+            "haircut_percent": by_method[method]["haircut_percent"], "by_method": by_method}
+
+
 def deflated_sharpe(returns, n_trials: float, sr_variance: float) -> dict:
     hurdle = expected_max_sharpe(n_trials, sr_variance)
     return {"n_trials": n_trials, "hurdle_sharpe_annual": hurdle * math.sqrt(TRADING_DAYS),

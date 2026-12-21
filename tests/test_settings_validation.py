@@ -41,6 +41,8 @@ def run(cache_dir, tmp_path, capsys, *extra):
     (["--cash", "-5"], "starting cash must be between"),
     (["--risk-free", "50"], "risk-free rate must be between"),
     (["--cost-multiplier", "99"], "cost multiplier must be between"),
+    (["--participation-cap", "0"], "participation cap must be between"),
+    (["--participation-cap", "5"], "participation cap must be between"),
     (["--benchmark", "bad!!"], "benchmark must be a ticker symbol"),
     (["--param", "fasst=10"], "unknown parameters for SmaCross"),
 ])

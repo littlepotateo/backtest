@@ -17,10 +17,15 @@ MIN_TRADES_PER_WINDOW = 10
 
 
 def make_windows(n_days: int, is_days: int | None = None, oos_days: int | None = None,
-                 mode: str = "rolling", min_windows: int = 5) -> list[tuple[int, int, int, int]]:
+                 mode: str = "rolling", min_windows: int = 5,
+                 purge_days: int = 0) -> list[tuple[int, int, int, int]]:
     """Window boundaries as day positions: (is_start, is_end, oos_start, oos_end), end
     exclusive. Defaults: one-year out-of-sample segments with four years in-sample,
-    shrunk proportionally if that would give fewer than `min_windows`."""
+    shrunk proportionally if that would give fewer than `min_windows`.
+
+    `purge_days` leaves a gap of that many days between the in-sample end and the
+    out-of-sample start, so in-sample selection does not use returns that overlap the
+    test period. Set it to at least the strategy's longest holding period, in days."""
     if mode not in ("rolling", "anchored"):
         raise ValueError("mode must be 'rolling' or 'anchored'")
     if oos_days is None:
@@ -36,7 +41,10 @@ def make_windows(n_days: int, is_days: int | None = None, oos_days: int | None =
         if oos_start >= n_days or oos_end - oos_start < oos_days / 2:
             break
         is_start = 0 if mode == "anchored" else k * oos_days
-        windows.append((is_start, oos_start, oos_start, oos_end))
+        is_end = oos_start - purge_days
+        if is_end <= is_start:
+            raise ValueError("the purge gap leaves no in-sample days; reduce purge_days or widen in-sample")
+        windows.append((is_start, is_end, oos_start, oos_end))
         k += 1
     return windows
 
@@ -47,11 +55,11 @@ def _first_bar_on(result_index: pd.DatetimeIndex, day, tz: str) -> pd.Timestamp:
 
 
 def walk_forward(runner: Runner, grid_result: dict, is_days: int | None = None,
-                 oos_days: int | None = None, mode: str = "rolling") -> dict:
+                 oos_days: int | None = None, mode: str = "rolling", purge_days: int = 0) -> dict:
     returns: pd.DataFrame = grid_result["returns"]
     configs = grid_result["configs"]
     days = returns.index
-    windows = make_windows(len(days), is_days, oos_days, mode)
+    windows = make_windows(len(days), is_days, oos_days, mode, purge_days=purge_days)
     tz = runner.config.timezone
 
     chosen, schedule_days = [], []
@@ -158,6 +166,9 @@ def sensitivity(strategy_cls, grid_result: dict, objective: str = "sharpe") -> d
         "neighbours": neighbours,
         "plateau_ratio": float(np.median(neighbours) / best_value) if neighbours and best_value > 0 else None,
         "share_of_grid_positive": float(np.mean(values[np.isfinite(values)] > 0)),
+        "share_of_neighbours_above_half_best": (
+            float(np.mean(np.asarray(neighbours) >= 0.5 * best_value))
+            if neighbours and best_value > 0 else None),
         "grid_median": float(np.nanmedian(values)),
         "table": table,
     }

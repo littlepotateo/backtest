@@ -146,6 +146,11 @@ def tests(v: dict) -> list[str]:
             s += (f"; after allowing for {o['trials_recorded']} parameter sets tried (about {d['n_trials']:.1f} independent) it is "
                   f"{pct(d['probability'], 1)}")
         s += "."
+        h = o.get("haircut_sharpe")
+        if h and h.get("haircut_percent") is not None:
+            adj = h["by_method"][h["method"]]["adjusted_sharpe_annual"]
+            s += (f" Adjusted for the {h['trials']} configurations tried, the annual Sharpe ratio falls from "
+                  f"{num(h['sharpe_annual'])} to {num(adj)} ({h['method']}).")
         if o.get("pbo"):
             s += f" The probability of backtest overfitting is {pct(o['pbo']['pbo'], 0)}."
         if o.get("spa"):
