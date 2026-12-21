@@ -135,3 +135,8 @@ The dashboard shows the result after "Check for results" or Refresh.
 - Do not run live trading or place orders; this is research only.
 - Report failures and unverified items as plainly as successes.
 - Commit work in small steps on a branch; open a draft pull request.
+- Fix the hypothesis, parameter ranges, bar size and time-of-day windows before the first run: each extra variant is a trial the
+  overfitting statistics must absorb. Every variant tried is recorded in the trial ledger.
+- For an intraday strategy read the history in trades and sessions as well as years. If the history is short for the variants
+  tried, test the same rule on daily or hourly bars over a longer history before trusting it. Pooling symbols helps only to
+  the extent they are not correlated.

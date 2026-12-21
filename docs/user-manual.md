@@ -185,6 +185,10 @@ Each run is saved in `runs/<timestamp>-<name>/`: `equity.parquet`, `fills.parque
   these say little. Trust the return and drawdown figures.
 - **Validation** — walk-forward results, Monte Carlo spread, Kelly fraction, overfitting statistics,
   regime breakdown, cost stress and the look-ahead check. A flag is a prompt to investigate, not a verdict.
+- **Is the history long enough?** `bt validate` shows how many years of data are needed to rule out luck across the
+  variants tried (the minimum backtest length), what a search of that size would reach by chance, and the trades and sessions
+  behind the result. A short history is flagged, not failed; for an intraday strategy the flag suggests testing the same rule on
+  daily or hourly bars over a longer history. This is a necessary condition, not proof the strategy is sound.
 - **Option strategies** — the price sensitivity line in `bt validate` output tells you how much the modelled
   prices could move results.
 

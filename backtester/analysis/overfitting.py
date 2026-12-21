@@ -134,6 +134,57 @@ def haircut_sharpe(returns_matrix: pd.DataFrame, chosen, rf_per_period: float = 
             "haircut_percent": by_method[method]["haircut_percent"], "by_method": by_method}
 
 
+# --- Minimum backtest length (Bailey, Borwein, Lopez de Prado & Zhu, 2014) -------------
+
+def luck_sharpe(n_trials: float, years: float) -> float:
+    """Annualised Sharpe ratio that the best of `n_trials` independent strategies with no skill is
+    expected to show over `years` of data (the paper's Eq. 3.1). One such strategy's annual Sharpe
+    ratio has standard error `years ** -0.5`. Zero for a single trial."""
+    if not years > 0:
+        raise ValueError("years must be positive")
+    return expected_max_sharpe(n_trials, 1.0) / math.sqrt(years)
+
+
+def min_backtest_years(n_trials: float, target_sharpe: float) -> float:
+    """Years of data needed before the best of `n_trials` independent no-skill strategies is expected
+    to show less than `target_sharpe` (Eq. 3.2). A necessary condition, not a sufficient one."""
+    if not target_sharpe > 0:
+        raise ValueError("target_sharpe must be positive")
+    return float((expected_max_sharpe(n_trials, 1.0) / target_sharpe) ** 2)
+
+
+def best_of_n_luck(returns, n_trials: float, observed_sharpe_annual: float | None = None,
+                   n_sims: int = 500, seed: int = 0, max_trials: int = 500) -> dict:
+    """The same question as `luck_sharpe`, answered by simulation at the strategy's own length.
+
+    Each simulated trial is a block-bootstrap resample of the strategy's de-meaned daily returns, so it
+    keeps the strategy's volatility, fat tails and autocorrelation but has no edge. The best annual Sharpe
+    ratio over `n_trials` such trials is recorded `n_sims` times. With `observed_sharpe_annual` the result
+    includes the share of simulations whose best trial matches or beats it. Trials above `max_trials` are
+    not simulated (`capped` says so)."""
+    x = np.asarray(returns, dtype=float)
+    x = x[np.isfinite(x)]
+    if len(x) < 20:
+        raise ValueError("need at least 20 observations")
+    n = int(max(1, min(round(n_trials), max_trials)))
+    x0 = x - x.mean()
+    block = optimal_block_length(x0)
+    rng = np.random.default_rng(seed)
+    best = np.empty(n_sims)
+    for i in range(n_sims):
+        idx = np.stack([stationary_bootstrap_indices(len(x0), block, rng) for _ in range(n)])
+        draws = x0[idx]
+        sd = draws.std(axis=1, ddof=1)
+        sr = np.divide(draws.mean(axis=1), sd, out=np.zeros(n), where=sd > 0) * math.sqrt(TRADING_DAYS)
+        best[i] = sr.max()
+    out = {"n_trials": n, "capped": bool(round(n_trials) > max_trials), "years": len(x) / TRADING_DAYS,
+           "n_sims": n_sims, "mean_sharpe_annual": float(best.mean()),
+           "p95_sharpe_annual": float(np.quantile(best, 0.95))}
+    if observed_sharpe_annual is not None:
+        out["p_value"] = float((np.sum(best >= observed_sharpe_annual) + 1) / (n_sims + 1))
+    return out
+
+
 def deflated_sharpe(returns, n_trials: float, sr_variance: float) -> dict:
     hurdle = expected_max_sharpe(n_trials, sr_variance)
     return {"n_trials": n_trials, "hurdle_sharpe_annual": hurdle * math.sqrt(TRADING_DAYS),

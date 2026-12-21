@@ -151,6 +151,12 @@ def tests(v: dict) -> list[str]:
             adj = h["by_method"][h["method"]]["adjusted_sharpe_annual"]
             s += (f" Adjusted for the {h['trials']} configurations tried, the annual Sharpe ratio falls from "
                   f"{num(h['sharpe_annual'])} to {num(adj)} ({h['method']}).")
+        mb = o.get("min_backtest_length")
+        if mb and mb.get("min_years") is not None:
+            s += (f" With {mb['years']:.1f} years of data and about {mb['independent_trials']:.0f} independent variants tried, "
+                  f"luck alone is expected to reach an annual Sharpe ratio of {num(mb['luck_sharpe_annual'])}; "
+                  f"ruling it out for this strategy's {num(mb['observed_sharpe_annual'])} takes about {mb['min_years']:.1f} years"
+                  + (" (the history is long enough)." if mb["enough_history"] else " (the history is too short)."))
         if o.get("pbo"):
             s += f" The probability of backtest overfitting is {pct(o['pbo']['pbo'], 0)}."
         if o.get("spa"):

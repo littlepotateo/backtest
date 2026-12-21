@@ -397,6 +397,14 @@ def format_validation(v: dict) -> str:
                          f"{adj['bonferroni']['adjusted_sharpe_annual']:.2f} after Bonferroni, "
                          f"{adj['holm']['adjusted_sharpe_annual']:.2f} after Holm, "
                          f"{adj['bhy']['adjusted_sharpe_annual']:.2f} after BHY")
+        if "min_backtest_length" in o:
+            mb = o["min_backtest_length"]
+            need = f"{mb['min_years']:.1f} years needed" if mb["min_years"] is not None else "no minimum (no positive Sharpe)"
+            lines.append(f"    history: {mb['years']:.1f} years, {need} to rule out luck across "
+                         f"~{mb['independent_trials']:.0f} independent variants (luck alone reaches Sharpe "
+                         f"{mb['luck_sharpe_annual']:.2f}); {mb['trades']} trades over {mb['sessions']} sessions")
+            lines.append(f"    best of {mb['luck_search']['n_trials']} no-skill variants matches this Sharpe in "
+                         f"{_pct(mb['luck_search']['p_value'])} of simulations")
         if "pbo" in o:
             lines.append(f"    probability of backtest overfitting: {_pct(o['pbo']['pbo'])}")
         if "spa" in o:
