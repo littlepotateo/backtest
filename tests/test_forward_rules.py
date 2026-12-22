@@ -66,3 +66,8 @@ def test_status():
     fallen = status([entry(14, 1.2, 0), entry(15, 1.07, 0), entry(16, 1.2, 0)], RULES, None)
     assert fallen["state"] == "Stopped" and "fell" in fallen["reason"]
     assert status([entry(14, 1.0, 0)], RULES, "stopped by hand")["state"] == "Stopped"
+
+
+def test_a_bar_stamped_with_the_date_only_keeps_that_date():
+    df = pd.DataFrame({"close": 1.0}, index=pd.DatetimeIndex(["2026-12-18 00:00"], tz="UTC"))
+    assert completed(df, "1d", ny("2026-12-18 15:00")).empty

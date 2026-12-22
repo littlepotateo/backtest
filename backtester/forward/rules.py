@@ -14,7 +14,11 @@ NY = "America/New_York"
 
 def _last_day(bar: pd.Timestamp, interval: str) -> pd.Timestamp:
     """Midnight New York of the last session inside a daily or weekly bar."""
-    day = bar.tz_convert(NY).normalize()
+    utc = bar.tz_convert("UTC")
+    if utc == utc.normalize():                       # stamped with the date only (midnight UTC): keep that date
+        day = utc.tz_localize(None).tz_localize(NY)
+    else:
+        day = bar.tz_convert(NY).normalize()
     if interval == "1w":
         day = day + pd.Timedelta(days=max(4 - day.weekday(), 0))
     return day
