@@ -44,14 +44,28 @@ def clean_symbols(text: str) -> list[str]:
 
 def fetch_symbol(cache: Cache, symbol: str, interval: str = "1d", start: str | None = None,
                  log: Log = _quiet) -> dict:
-    """Download one symbol from Yahoo and merge it into the cache. Returns a summary."""
+    """Download one symbol from Yahoo into the cache. Returns a summary.
+
+    Daily and weekly history already cached from Yahoo is downloaded again from its start and replaced, because Yahoo
+    rescales past prices at every dividend and split; adding only the new bars would leave a false jump at the join.
+    Intraday bars are merged, because Yahoo keeps only recent days of them."""
     symbol = symbol.upper()
+    old_start = None
+    if interval in ("1d", "1w") and cache.has(symbol, interval):
+        old = cache.meta(symbol, interval)
+        if old.get("source") == "yahoo":
+            old_start = pd.Timestamp(old["start"])
+            start = min(start or "1990-01-01", str(old_start.date()))
     start, note = clamp_start(interval, start)
     log(f"Downloading {symbol} ({interval}) from Yahoo Finance…")
     if note:
         log(note)
     bars = fetch_yahoo(symbol, interval, start or "1990-01-01", allow_nonpositive=symbol in NON_PRICE)
-    saved = cache.save(symbol, interval, bars, source="yahoo",
+    if old_start is not None and bars.index[0] > old_start + pd.Timedelta(days=7):
+        raise DataError(f"Yahoo's history for {symbol} now starts at {bars.index[0].date()}, later than the cached "
+                        f"{old_start.date()}, so the cached bars were kept. Delete the dataset and download it again "
+                        f"to accept the shorter history.", "BT-DATA-014")
+    saved = cache.save(symbol, interval, bars, source="yahoo", merge=old_start is None,
                        adjusted="not a price" if symbol in NON_PRICE else "split-adjusted; adj_factor adds dividends",
                        allow_nonpositive=symbol in NON_PRICE)
     msg = (f"{symbol} {interval}: {len(saved):,} bars cached "
@@ -83,7 +97,7 @@ def fetch_many(cache: Cache, symbols: list[str], interval: str = "1d", start: st
 
 
 def update_all(cache: Cache, log: Log = _quiet) -> dict:
-    """Bring every cached Yahoo dataset up to date (re-downloading from a week before its last bar)."""
+    """Bring every cached Yahoo dataset up to date (see fetch_symbol: daily and weekly history is downloaded again)."""
     done, failed = [], []
     items = [m for m in cache.list() if m.get("source") == "yahoo"]
     if not items:

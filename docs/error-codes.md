@@ -70,6 +70,7 @@ Codes are stable: a code never changes meaning. The test suite checks that every
 | BT-DATA-011 | One or more items in a batch failed; the message lists each. | Read the list. |
 | BT-DATA-012 | Imported files are larger than 200 MB in total. | Import fewer at once. |
 | BT-DATA-013 | One or more setup checks failed. | Read the check lines. |
+| BT-DATA-014 | Yahoo returned a shorter history than the cached one, so the cached bars were kept. | Delete the dataset and download it again to accept the shorter history. |
 | BT-NET-001 | Could not reach the data or search service. | Check the internet connection. |
 | BT-NET-002 | The secure connection could not be verified (certificate error). | See the message: install certificates or check a company VPN. |
 | BT-NET-003 | The service did not answer in time. | Check the connection, VPN or firewall. |

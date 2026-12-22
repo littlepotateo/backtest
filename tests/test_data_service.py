@@ -94,7 +94,7 @@ def test_fetch_many_carries_on_after_a_failure(cache, monkeypatch):
     assert any("BAD: FAILED" in x for x in log)
 
 
-def test_update_all_restarts_a_week_before_the_last_bar(cache, monkeypatch):
+def test_update_all_refreshes_yahoo_datasets_only(cache, monkeypatch):
     cache.save("SPY", "1d", fake_bars(), source="yahoo")
     cache.save("MANUAL", "1d", fake_bars(), source="csv")
     end_before = pd.Timestamp(cache.meta("SPY", "1d")["end"])
@@ -102,11 +102,47 @@ def test_update_all_restarts_a_week_before_the_last_bar(cache, monkeypatch):
     monkeypatch.setattr(service, "fetch_yahoo", lambda s, i, start, allow_nonpositive=False: starts.append((s, start)) or fake_bars(40))
     r = service.update_all(cache)
     assert [s for s, _ in starts] == ["SPY"]                 # only Yahoo datasets are refreshed
-    assert starts[0][1] == (end_before - pd.Timedelta(days=7)).strftime("%Y-%m-%d") and len(r["done"]) == 1
-    assert pd.Timestamp(cache.meta("SPY", "1d")["end"]) > end_before        # the new bars were merged in
+    assert starts[0][1] <= "2024-01-02" and len(r["done"]) == 1     # daily history is downloaded again from its start
+    assert pd.Timestamp(cache.meta("SPY", "1d")["end"]) > end_before        # the new bars are there
     empty = []
     service.update_all(Cache(cache.root.parent / "other"), empty.append)
     assert "Nothing to update" in empty[0]
+
+
+def yahoo_history(monkeypatch, factor, n=40):
+    """A stand-in for Yahoo: serves bars from the requested start, with `factor` as today's dividend adjustment."""
+    def fetch(symbol, interval, start, allow_nonpositive=False):
+        df = fake_bars(n)
+        df["adj_factor"] = factor
+        return df[df.index >= pd.Timestamp(start, tz="UTC")]
+    monkeypatch.setattr(service, "fetch_yahoo", fetch)
+
+
+@pytest.mark.parametrize("refresh", [
+    lambda cache: service.update_all(cache),
+    lambda cache: service.fetch_symbol(cache, "SPY", "1d", "2024-02-01"),
+])
+def test_a_refresh_after_a_dividend_leaves_no_old_adjustment(cache, monkeypatch, refresh):
+    cache.save("SPY", "1d", fake_bars(30), source="yahoo")
+    yahoo_history(monkeypatch, 0.99)
+    refresh(cache)
+    out = cache.load("SPY", "1d")
+    assert len(out) == 40 and list(out["adj_factor"].unique()) == [0.99]
+
+
+def test_a_download_that_lost_history_keeps_the_cached_bars(cache, monkeypatch):
+    cache.save("SPY", "1d", fake_bars(30), source="yahoo")
+    monkeypatch.setattr(service, "fetch_yahoo", lambda s, i, start, allow_nonpositive=False: fake_bars(5, "2024-02-05 14:30"))
+    with pytest.raises(DataError, match="kept"):
+        service.fetch_symbol(cache, "SPY", "1d")
+    assert len(cache.load("SPY", "1d")) == 30
+
+
+def test_intraday_bars_are_still_merged(cache, monkeypatch):
+    cache.save("SPY", "5m", fake_bars(30), source="yahoo")
+    monkeypatch.setattr(service, "fetch_yahoo", lambda s, i, start, allow_nonpositive=False: fake_bars(5, "2024-03-04 14:30"))
+    service.fetch_symbol(cache, "SPY", "5m")
+    assert len(cache.load("SPY", "5m")) == 35
 
 
 def test_import_csv_and_ibkr_json(cache):
