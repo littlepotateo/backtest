@@ -26,6 +26,8 @@
     <a class="btn" href="/rerun/{{ r.id }}">Re-run with changes</a>
     <a class="btn" href="/compare?a={{ r.id }}">Compare with another run</a>
     {% if not r.trust %}<a class="btn primary" href="/rerun/{{ r.id }}" title="Runs the robustness tests on this strategy">Validate this result</a>{% endif %}
+    {% if can_forward %}<span class="fwd-start"><input id="forward-days" type="number" min="5" max="1000" value="63" aria-label="Trading days before review" title="Trading days before review"><span class="muted small">days</span>
+    <button type="button" id="start-forward" data-id="{{ r.id }}" title="Freeze this strategy and record what it decides on new prices. No orders are sent.">Start forward test</button></span>{% endif %}
     <button type="button" class="danger" id="delete-run" data-id="{{ r.id }}">Delete this result</button>
   </div>
 </div>
@@ -234,6 +236,14 @@ document.addEventListener('DOMContentLoaded', () => {
       await followTask(task_id, document.getElementById('improve-activity'), 'Claude improves this strategy');
       window.location.reload();
     } catch (e) { imp.disabled = false; toast(e.message, 'bad', 0); }
+  });
+  const fw = document.getElementById('start-forward');
+  if (fw) fw.addEventListener('click', async () => {
+    fw.disabled = true;
+    try {
+      const t = await API.post('/api/forward/start', { run: fw.dataset.id, days: document.getElementById('forward-days').value });
+      window.location.assign('/forward/' + t.id);
+    } catch (e) { fw.disabled = false; toast(e.message, 'bad', 0); }
   });
   const b = document.getElementById('delete-run');
   if (b) b.addEventListener('click', async () => {

@@ -156,6 +156,13 @@ function drawCompare(t) {
     layout(t, { yaxis: { gridcolor: t.grid, ticksuffix: 'x', title: { text: 'Growth of 1' }, type: $('log-scale') && $('log-scale').checked ? 'log' : 'linear' },
       annotations: [endLabel(d.a.x.at(-1), d.a.y.at(-1), d.a.short, t.s1), endLabel(d.b.x.at(-1), d.b.y.at(-1), d.b.short, t.s2)] }), CFG);
 }
+function drawForward(t) {
+  const el = $('forward-chart'); if (!el) return;
+  const d = JSON.parse($('forward-data').textContent), c = d.chart;
+  const line = (y, name, color) => ({ x: c.x, y, name, mode: c.x.length > 1 ? 'lines' : 'markers', line: { color, width: 2 }, marker: { color, size: 8 }, hovertemplate: '%{y:.3f}x' });
+  Plotly.react('forward-chart', [line(c.y, d.name, t.s1), line(c.expected, 'Backtest average pace', t.s2)],
+    layout(t, { xaxis: { type: 'date', gridcolor: t.grid }, yaxis: { gridcolor: t.grid, ticksuffix: 'x', title: { text: 'Growth of 1' } } }), CFG);
+}
 async function drawSurface(t) {
   const sel = $('surf-kind'); if (!sel) return;
   const [kind, what] = sel.value.split(':');
@@ -182,6 +189,7 @@ function draw() {
     drawEquity(d, t); drawDrawdown(d, t); linkZoom('equity', 'drawdown'); drawWalkforward(d, t); drawFan(d, t); drawKelly(d, t); drawCosts(d, t); drawPricing(d, t);
   }
   drawCompare(t);
+  drawForward(t);
   drawSurface(t);
 }
 // Result page tabs. Without this script every section simply shows, one after another.

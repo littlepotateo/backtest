@@ -101,3 +101,13 @@ These appear on the run status page. The page says which of the four it is in pl
 | BT-RUN-004 | The run took longer than 30 minutes and was stopped. | Use a shorter date range or fewer validation paths. |
 
 A run that finishes and is saved is not an error, even when the strategy lost money. The status page then gives a separate "Strategy result" line (lost money, lagged buy and hold, beat it, or made no trades).
+
+## Forward test (`BT-FWD`)
+
+| Code | Meaning | What to do |
+|---|---|---|
+| BT-FWD-001 | This result cannot start a forward test: not a saved run, not validated, or its verdict is Failed. | Validate the result, or fix the serious concerns and run it again. |
+| BT-FWD-002 | The backtest is shorter than the forward test, so no pass and stop rules can be drawn from it. | Backtest a longer period, or choose fewer days. |
+| BT-FWD-003 | Option strategies are not covered. | Nothing to do yet; option prices here are modelled. |
+| BT-FWD-004 | No forward test with that name. | `bt forward list` shows the names. |
+| BT-FWD-005 | A check of this test is already running. | Wait a few minutes and check again. |

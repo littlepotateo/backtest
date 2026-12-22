@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Forward test{% endblock %}
+{% block main %}
+<h1>Forward test</h1>
+<p class="sub">Frozen strategies, judged on prices that did not exist when they were built. No broker and no orders.</p>
+{% if not tests %}
+<div class="card empty"><div class="big">No forward tests yet</div>Open a result whose verdict is Passed or Caution and choose Start forward test.<p><a class="btn" href="/runs">Results</a></p></div>
+{% else %}
+<div class="card scroll">
+<table>
+  <thead><tr><th>Test</th><th>Status</th><th>Why</th><th class="n">Days</th><th class="n">Trades</th><th class="n">Return</th><th>Last record</th></tr></thead>
+  <tbody>
+  {% for t in tests %}
+  <tr>
+    <td><a href="/forward/{{ t.id }}">{{ t.id }}</a></td><td>{{ t.status.state }}</td><td>{{ t.status.reason }}</td>
+    <td class="n">{{ t.status.days }} / {{ t.registration.rules.min_days }}</td>
+    <td class="n">{{ t.status.trades }} / {{ t.registration.rules.min_trades }}</td>
+    <td class="n">{{ t.status.total_return|pct }}</td><td>{{ t.checked }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

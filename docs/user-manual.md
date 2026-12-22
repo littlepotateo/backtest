@@ -213,6 +213,7 @@ Start it with `bt serve` (or the launcher). Pages:
 | Runs | Browse saved runs, including recent runs that did not finish and why. Open one for charts (equity and drawdown, monthly returns), validation, the explanation and option surfaces. |
 | Compare | Put two runs side by side. The strategy is always the blue series; the benchmark or second run is orange. |
 | Re-run | Run a saved strategy again with changed settings. Only approved strategies can run (drafts never run until approved). |
+| Forward test | Frozen strategies on new prices (see Forward test). |
 | Data | Download prices and rates; see what is cached. |
 | Research | Drop a PDF to analyse a paper; search OpenAlex or Consensus; see requests; browse the paper library (claims, status, linked runs). |
 | Jobs | Watch a background download, run or analysis, and its activity log. |
@@ -235,6 +236,32 @@ no shell. Without it, the page shows a one-line instruction to paste into Claude
 To point the dashboard at a specific program, set `BACKTEST_CLAUDE` to its path.
 
 ---
+
+## Forward test
+
+Freezes a validated strategy and records what it decides on prices that did not exist when it was built. No broker, no money, no orders sent. Start it from a result that is not Failed, with **Start forward test** or:
+
+```bash
+bt forward start 20261220-144431-MyStrategy
+```
+
+Then check once a day after the US close (**Check now**, or `bt forward check --all`). To schedule it, use your project folder in place of the example. Mac or Linux (`crontab -e`), 06:30 local time Tuesday to Saturday (suits Asia; pick any time after the US close):
+
+```bash
+30 6 * * 2-6 cd ~/backtest && .venv/bin/bt forward check --all >> forward/check.log 2>&1
+```
+
+Windows:
+
+```bash
+schtasks /Create /SC DAILY /ST 06:30 /TN "Forward test" /TR "cmd /c cd /d C:\backtest && .venv\Scripts\bt forward check --all >> forward\check.log 2>&1"
+```
+
+- The rules (days and trades needed, largest fall, return floor) are set at the start and not edited. Editing the strategy file stops the test.
+- "On time" means recorded before the next New York open; anything else is marked late. Intraday strategies are always checked after the day, so they are not tested for trading in time.
+- The record lives in `forward/` on this computer only. Back it up if it matters.
+- A few months cannot show that an edge is real.
+
 
 ## 8. Paper libraries and replications
 

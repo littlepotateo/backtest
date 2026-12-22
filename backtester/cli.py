@@ -575,6 +575,58 @@ def cmd_compare_ibkr(args):
     print(f"  IBKR volume is {report['volume_ratio_ibkr_to_cache']:.0%} of the cached volume (median)")
 
 
+def _now():
+    import pandas as pd
+    return pd.Timestamp.now("UTC")
+
+
+def _describe_test(test: dict) -> str:
+    s = test["status"]
+    return f"{test['id']}: {s['state']} ({s['reason']})"
+
+
+def cmd_forward(args):
+    from backtester.forward import replay, store
+    root = paths.ROOT
+    if args.action == "start":
+        run = Path(args.run)
+        if not run.is_dir():
+            run = Path(root) / "runs" / args.run
+        test_id = store.start(root, run, min_days=args.days, now=_now(), cache_dir=Path(args.cache))
+        test = store.load(root, test_id)
+        rules = test["registration"]["rules"]
+        print(f"Forward test started: {test_id}")
+        print(f"  Review after {rules['min_days']} trading days and {rules['min_trades']} closed trades.")
+        print(f"  Stops if the account falls {rules['max_fall']:.1%}. Return floor at review: {rules['return_floor']:.1%}.")
+        _print_notes(test["registration"]["warnings"])
+    elif args.action == "list":
+        tests = store.list_tests(root)
+        print("\n".join(_describe_test(t) for t in tests) if tests else "No forward tests yet.")
+    elif args.action == "stop":
+        store.stop(root, args.id, _now())
+        print(_describe_test(store.load(root, args.id)))
+    else:
+        if not args.id and not args.all:
+            raise CodedError("Name a forward test, or use --all.", "BT-FWD-004")
+        ids = [args.id] if args.id else [t["id"] for t in store.list_tests(root) if t["status"]["state"] != "Stopped"]
+        failed = False
+        for test_id in ids:
+            try:
+                out = replay.check(root, test_id, now=_now())
+                print(f"{test_id}: {out['added']} new, {out['revised']} revised. "
+                      f"{out['status']['state']} ({out['status']['reason']})")
+            except CodedError as e:                      # one bad download must not stop the other tests
+                failed = True
+                print(f"{test_id}: FAILED [{e.code}] {e}", file=sys.stderr)
+            except Exception as e:                       # e.g. the strategy's own code raising on new data
+                failed = True
+                print(f"{test_id}: FAILED {type(e).__name__}: {e}", file=sys.stderr)
+        if failed:
+            raise SystemExit(1)
+        if not ids:
+            print("No running forward tests.")
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):      # a redirected or legacy console (Windows) must not fail on letters like the fi ligature
         try:
@@ -641,6 +693,18 @@ def main(argv=None):
         s.add_argument("--risk-free", type=float, default=0.0, help="annual risk-free rate, e.g. 0.04")
         s.add_argument("--backend", default="native")
         s.add_argument("--out", default=paths.RUNS)
+
+    fwd = sub.add_parser("forward", help="forward test a frozen strategy on new prices (no broker)")
+    actions = fwd.add_subparsers(dest="action", required=True)
+    a = actions.add_parser("start", help="start a forward test from a saved, validated run")
+    a.add_argument("run", help="run folder, or its name under runs/")
+    a.add_argument("--days", type=int, default=63, help="trading days before review (default 63)")
+    a = actions.add_parser("check", help="download new prices and log what the strategy decided")
+    a.add_argument("id", nargs="?")
+    a.add_argument("--all", action="store_true")
+    actions.add_parser("list", help="list forward tests")
+    actions.add_parser("stop", help="stop a forward test").add_argument("id")
+    fwd.set_defaults(func=cmd_forward)
 
     s = sub.add_parser("run", help="run a backtest")
     run_options(s)
