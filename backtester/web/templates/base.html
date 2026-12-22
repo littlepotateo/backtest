@@ -19,6 +19,7 @@
     <a href="/runs" {% if nav == '/runs' or nav.startswith('/run/') or nav.startswith('/rerun') or nav.startswith('/jobs') %}aria-current="page"{% endif %}>Results</a>
     <a href="/strategies" {% if nav == '/strategies' %}aria-current="page"{% endif %}>Strategies</a>
     <a href="/compare" {% if nav == '/compare' %}aria-current="page"{% endif %}>Compare</a>
+    <a href="/forward" {% if nav.startswith('/forward') %}aria-current="page"{% endif %}>Forward test</a>
     <a href="/data" {% if nav == '/data' %}aria-current="page"{% endif %}>Data</a>
     <a href="/research" {% if nav == '/research' %}aria-current="page"{% endif %}>Research</a>
   </nav>

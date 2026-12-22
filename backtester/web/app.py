@@ -25,6 +25,7 @@ from backtester.data.cache import Cache
 from backtester.web import data as D
 from backtester.web import routes, surfaces
 from backtester.web import strategies as S
+from backtester.web import forward
 from backtester.web.checks import verdict_state
 from backtester.web.glossary import GLOSSARY
 from backtester.web.jobs import BadRequest, Jobs
@@ -165,8 +166,10 @@ def create_app(root: str | Path | None = None) -> FastAPI:
                 draft_state = {"job": dv["job"], "status": st.get("status"), "run_id": st.get("run_id")}
             except BadRequest:
                 draft_state = {"job": dv["job"], "status": "not found", "run_id": None}
-        return page(request, "run.html", r=r, v=v, charts=charts, option_dates=option_dates,
-                    trades=trades.to_dict(orient="records"), state=verdict_state(r["validation"]),
+        state = verdict_state(r["validation"])
+        can_forward = strategy_ok and state["state"] in ("passed", "caution") and not r["meta"].get("options")
+        return page(request, "run.html", can_forward=can_forward, r=r, v=v, charts=charts, option_dates=option_dates,
+                    trades=trades.to_dict(orient="records"), state=state,
                     can_improve=bool(r["validation"]) and strategy_ok, draft_state=draft_state)
 
     @app.get("/api/run/{run_id}/surface")
@@ -272,4 +275,5 @@ def create_app(root: str | Path | None = None) -> FastAPI:
             raise HTTPException(404, "no such job")
 
     routes.register(app, env)
+    forward.register(app, env, page)
     return app

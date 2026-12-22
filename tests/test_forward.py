@@ -5,15 +5,19 @@ import shutil
 import numpy as np
 import pandas as pd
 import pytest
+from fastapi.testclient import TestClient
 
 from backtester import cli, paths
 from backtester.analysis.findings import to_jsonable, validate
+from backtester.analysis.metrics import compute_metrics
 from backtester.cli import load_strategy_class
 from backtester.data.cache import Cache
 from backtester.data.yahoo import DataError
 from backtester.engine import CostModel, RunConfig, Runner
 from backtester.errors import CodedError
 from backtester.forward import replay, store
+from backtester.web import forward as web_forward
+from backtester.web.app import create_app
 
 STRATEGY = '''
 from backtester import Strategy
@@ -68,6 +72,7 @@ def make_run(root, validated=True, source=STRATEGY, flags=()):
     result = runner.run()
     result.meta.update(strategy_file="strategies/flip.py", benchmark="SPY")
     d = result.save(root / "runs" / "r1")
+    (d / "metrics.json").write_text(json.dumps(compute_metrics(result, 0.0, PAST["close"])))
     if validated:
         v = to_jsonable(validate(runner, None, benchmark_close=PAST["close"], n_paths=100))
         v["flags"] = list(flags)              # the verdict is tested elsewhere; here it is set by hand
@@ -181,6 +186,49 @@ def test_bad_ids_are_refused(tmp_path):
             store.load(tmp_path, bad)
 
 
+def test_a_restamped_latest_bar_is_not_logged_twice(tmp_path, test_id):
+    def stamped_at_close(cache):
+        df = FULL.iloc[:303].copy()
+        df.index = df.index[:-1].append(df.index[-1:] + pd.Timedelta(hours=6))
+        cache.save("SPY", "1d", df.rename_axis("time"), source="test", merge=False)
+
+    replay.check(tmp_path, test_id, now=after(3), update=stamped_at_close)
+    assert replay.check(tmp_path, test_id, now=after(4), update=feed(4))["added"] == 1
+    assert len(store.load(tmp_path, test_id)["entries"]) == 4
+
+
+def test_the_daily_download_replaces_the_copy_and_a_failure_keeps_it(tmp_path, test_id, monkeypatch):
+    def fetch(cache, symbol, interval, start=None, log=None):
+        df = FULL.iloc[:302].copy()
+        df.index = df.index + pd.Timedelta(hours=1)              # every stamp differs from the copy's
+        cache.save(symbol, interval, df, source="test")
+
+    monkeypatch.setattr(replay.service, "fetch_symbol", fetch)
+    monkeypatch.setattr(replay.service, "fetch_rates", lambda cache, log=None: None)
+    cache = Cache(tmp_path / "forward" / test_id / "data")
+    update = replay.yahoo_update(store.load(tmp_path, test_id)["registration"])
+    update(cache)
+    assert len(cache.load("SPY", "1d")) == 302
+
+    def broken(*a, **k):
+        raise DataError("no network", "BT-NET-004")
+
+    monkeypatch.setattr(replay.service, "fetch_symbol", broken)
+    with pytest.raises(DataError):
+        update(cache)
+    assert len(cache.load("SPY", "1d")) == 302
+
+
+def test_nothing_is_recorded_after_the_largest_fall(tmp_path, test_id):
+    path = tmp_path / "forward" / test_id / "registration.json"
+    reg = json.loads(path.read_text())
+    reg["rules"]["max_fall"] = 0.0001
+    path.write_text(json.dumps(reg))
+    out = replay.check(tmp_path, test_id, now=after(30), update=feed(30))
+    assert out["status"]["state"] == "Stopped" and out["added"] < 30
+    assert replay.check(tmp_path, test_id, now=after(30), update=feed(30))["added"] == 0
+
+
 # --- command line ---
 
 def test_start_list_check_stop(tmp_path, monkeypatch, capsys):
@@ -208,3 +256,41 @@ def test_a_failing_check_exits_with_an_error(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as e:
         cli.main(["forward", "check", "nope"])
     assert e.value.code not in (0, None)
+
+
+# --- dashboard ---
+def test_dashboard_start_check_and_stop(tmp_path, monkeypatch):
+    make_run(tmp_path)
+    clock = {"now": REGISTERED}
+    monkeypatch.setattr(web_forward, "_now", lambda: clock["now"])
+    monkeypatch.setattr(replay, "yahoo_update", lambda reg, log=None: feed(3))
+    client = TestClient(create_app(tmp_path))
+    assert "No forward tests yet" in client.get("/forward").text
+    assert 'id="start-forward"' in client.get("/run/r1").text
+    short = client.post("/api/forward/start", json={"run": "r1", "days": 900})
+    assert short.status_code == 400 and short.json()["code"] == "BT-FWD-002"
+    test_id = client.post("/api/forward/start", json={"run": "r1", "days": 10}).json()["id"]
+    assert test_id in client.get("/forward").text
+    clock["now"] = after(3)
+    assert client.post(f"/api/forward/{test_id}/check").json()["added"] == 3
+    page = client.get(f"/forward/{test_id}").text
+    assert "Running" in page and 'id="forward-data"' in page and "recorded late" in page and "Check now" in page
+    assert client.post(f"/api/forward/{test_id}/stop").status_code == 200
+    assert "Stopped by hand" in client.get(f"/forward/{test_id}").text
+    assert client.get("/forward/nope").status_code == 404
+
+
+def test_a_failed_result_has_no_start_button(tmp_path):
+    make_run(tmp_path, flags=[{"severity": "high", "kind": "finding", "test": "costs", "message": "bad"}])
+    assert 'id="start-forward"' not in TestClient(create_app(tmp_path)).get("/run/r1").text
+
+
+def test_a_strategy_error_in_one_test_does_not_end_the_round(tmp_path, monkeypatch, capsys, test_id):
+    def boom(*a, **k):
+        raise KeyError("oops")
+
+    monkeypatch.setattr(paths, "ROOT", tmp_path)
+    monkeypatch.setattr(replay, "check", boom)
+    with pytest.raises(SystemExit):
+        cli.main(["forward", "check", "--all"])
+    assert "oops" in capsys.readouterr().err

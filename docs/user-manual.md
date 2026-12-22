@@ -213,6 +213,7 @@ Start it with `bt serve` (or the launcher). Pages:
 | Runs | Browse saved runs, including recent runs that did not finish and why. Open one for charts (equity and drawdown, monthly returns), validation, the explanation and option surfaces. |
 | Compare | Put two runs side by side. The strategy is always the blue series; the benchmark or second run is orange. |
 | Re-run | Run a saved strategy again with changed settings. Only approved strategies can run (drafts never run until approved). |
+| Forward test | Frozen strategies on new prices (see Forward test). |
 | Data | Download prices and rates; see what is cached. |
 | Research | Drop a PDF to analyse a paper; search OpenAlex or Consensus; see requests; browse the paper library (claims, status, linked runs). |
 | Jobs | Watch a background download, run or analysis, and its activity log. |

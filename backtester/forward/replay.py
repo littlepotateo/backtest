@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -18,7 +19,7 @@ from backtester.engine.costs import CostModel
 from backtester.engine.result import RunConfig, RunResult
 from backtester.errors import CodedError
 from backtester.forward import store
-from backtester.forward.rules import completed, on_time
+from backtester.forward.rules import completed, on_time, tidy
 from backtester.web.strategy_store import runnable_file
 
 TOLERANCE = 0.02      # position weight, as a share of the account
@@ -26,12 +27,19 @@ TOLERANCE = 0.02      # position weight, as a share of the account
 
 def yahoo_update(registration: dict, log=lambda _: None) -> Callable[[Cache], None]:
     """Download the test's symbols again from the start of its copy. The whole history, not just the last week,
-    because Yahoo rescales past adjusted prices at every dividend."""
+    because Yahoo rescales past adjusted prices at every dividend. Daily and weekly bars replace the copy (after a
+    successful download); intraday bars are merged, because Yahoo keeps only recent days of them."""
     def update(cache: Cache) -> None:
         interval = registration["interval"]
         for s in dict.fromkeys([*registration["universe"], registration.get("benchmark") or registration["universe"][0]]):
             since = cache.meta(s, interval).get("start", "")[:10] or None
-            service.fetch_symbol(cache, s, interval, since, log)
+            if interval not in ("1d", "1w"):
+                service.fetch_symbol(cache, s, interval, since, log)
+                continue
+            with tempfile.TemporaryDirectory() as tmp:
+                fresh = Cache(tmp)
+                service.fetch_symbol(fresh, s, interval, since, log)
+                cache.save(s, interval, fresh.load(s, interval), source=fresh.meta(s, interval)["source"], merge=False)
         try:
             service.fetch_rates(cache, log=log)
         except DataError as e:                      # rates only affect interest on idle cash
@@ -114,7 +122,7 @@ def _check(root, directory, test_id, now, update) -> tuple[int, int]:
 
     cache = Cache(directory / "data")
     (update or yahoo_update(reg))(cache)
-    data = {s: completed(cache.load(s, reg["interval"]), reg["interval"], now) for s in reg["universe"]}
+    data = {s: completed(tidy(cache.load(s, reg["interval"]), reg["interval"]), reg["interval"], now) for s in reg["universe"]}
     started = pd.Timestamp(reg["registered_at"])
     if not any((df.index >= started).any() for df in data.values()):
         return 0, 0

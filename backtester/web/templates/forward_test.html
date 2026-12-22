@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ reg.strategy }} forward test{% endblock %}
+{% block main %}
+<h1>{{ reg.strategy }}: {{ t.status.state }}</h1>
+<p class="sub">{{ reg.universe|join(', ') }} · {{ reg.interval }} bars · started {{ started }} from <a href="/run/{{ reg.run }}">this result</a> · last record {{ checked }}. {{ t.status.reason[0]|upper }}{{ t.status.reason[1:] }}.</p>
+{% for w in reg.warnings %}<div class="banner" role="note">{{ w }}</div>{% endfor %}
+<p class="row">
+  {% if t.status.state != 'Stopped' %}<button type="button" class="primary" id="check-now">Check now</button>
+  <button type="button" class="danger" id="stop-test">Stop this test</button>{% endif %}
+</p>
+<div class="card scroll">
+<table>
+  <thead><tr><th></th><th class="n">So far</th><th class="n">Rule, set at the start</th></tr></thead>
+  <tbody>
+    <tr><td>Trading days</td><td class="n">{{ t.status.days }}</td><td class="n">review after {{ reg.rules.min_days }}</td></tr>
+    <tr><td>Closed trades</td><td class="n">{{ t.status.trades }}</td><td class="n">review after {{ reg.rules.min_trades }}</td></tr>
+    <tr><td>Worst fall</td><td class="n">{{ t.status.worst_fall|pct }}</td><td class="n">stops past -{{ reg.rules.max_fall|pct }}</td></tr>
+    <tr><td>Return</td><td class="n">{{ t.status.total_return|pct }}</td><td class="n">floor at review {{ reg.rules.return_floor|pct }}</td></tr>
+  </tbody>
+</table>
+</div>
+{% if t.entries %}
+<div class="card"><div id="forward-chart" style="height:320px"></div>
+<p class="legend-note">The orange line is the backtest's average pace, not a forecast.</p></div>
+<h2>Log</h2>
+<p class="sub">One line per completed bar, newest first (last 60). Orders are what the strategy decided on that bar. Lines are never rewritten.</p>
+<div class="card scroll">
+<table>
+  <thead><tr><th>Bar</th><th>Orders decided</th><th>Holding</th><th class="n">Growth of 1</th><th>Recorded</th><th>Note</th></tr></thead>
+  <tbody>
+  {% for e in rows %}
+  <tr><td>{{ e.bar }}</td><td>{{ e.orders }}</td><td>{{ e.weights }}</td><td class="n">{{ '%.4f'|format(e.value) }}</td><td>{{ e.recorded }}</td><td>{{ e.mark }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const check = document.getElementById('check-now');
+  if (check) check.addEventListener('click', async () => {
+    check.disabled = true; check.textContent = 'Checking…';
+    try { await API.post('/api/forward/{{ t.id }}/check'); window.location.reload(); }
+    catch (e) { check.disabled = false; check.textContent = 'Check now'; toast(e.message, 'bad', 0); }
+  });
+  const stop = document.getElementById('stop-test');
+  if (stop) stop.addEventListener('click', async () => {
+    if (!confirm('Stop this forward test? It cannot be restarted.')) return;
+    try { await API.post('/api/forward/{{ t.id }}/stop'); window.location.reload(); } catch (e) { toast(e.message, 'bad', 0); }
+  });
+});
+</script>
+<script id="forward-data" type="application/json">{{ {'name': reg.strategy, 'chart': chart}|tojson }}</script>
+{% endblock %}

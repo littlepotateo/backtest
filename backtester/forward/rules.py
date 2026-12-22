@@ -24,6 +24,22 @@ def _last_day(bar: pd.Timestamp, interval: str) -> pd.Timestamp:
     return day
 
 
+def tidy(bars: pd.DataFrame, interval: str) -> pd.DataFrame:
+    """One stable stamp per bar, so a bar is logged once. A source may stamp the latest daily or weekly bar with the
+    time of its last trade, so those are restamped to 09:30 New York of the session (Monday for weekly bars).
+    Intraday bars that do not start on a half-hour grid are still forming and are dropped."""
+    if interval not in ("1d", "1w"):
+        step = min(INTERVAL_SECONDS[interval], 1800)
+        return bars[(bars.index.as_unit("s").asi8 % step) == 0]
+    days = [_last_day(t, "1d") for t in bars.index]
+    if interval == "1w":
+        days = [d - pd.Timedelta(days=d.weekday()) for d in days]
+    out = bars.copy()
+    out.index = pd.DatetimeIndex([(d.tz_localize(None) + pd.Timedelta(hours=9, minutes=30)).tz_localize(NY)
+                                  for d in days]).tz_convert("UTC").rename(bars.index.name)
+    return out[~out.index.duplicated(keep="last")]
+
+
 def completed(bars: pd.DataFrame, interval: str, now: pd.Timestamp) -> pd.DataFrame:
     """The bars that had finished by `now`. No holiday or early-close calendar: 16:00 New York is assumed."""
     if interval in ("1d", "1w"):
@@ -74,7 +90,8 @@ def status(entries: list[dict], rules: dict, stopped: str | None) -> dict:
         return {**out, "state": "Waiting", "reason": "no completed bar since the test started"}
     if days < rules["min_days"] or trades < rules["min_trades"]:
         return {**out, "state": "Running",
-                "reason": f"{days} of {rules['min_days']} trading days, {trades} of {rules['min_trades']} closed trades"}
+                "reason": f"{days} trading days ({rules['min_days']} needed), "
+                          f"{trades} closed trades ({rules['min_trades']} needed)"}
     where = "within" if total >= rules["return_floor"] else "below"
     return {**out, "state": "Ready for review",
             "reason": f"return {total:.1%} is {where} the range the backtest suggests (floor {rules['return_floor']:.1%})"}

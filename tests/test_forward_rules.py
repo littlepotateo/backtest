@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from backtester.errors import CodedError
-from backtester.forward.rules import completed, default_rules, on_time, status
+from backtester.forward.rules import completed, default_rules, on_time, status, tidy
 
 
 def ny(text):
@@ -71,3 +71,15 @@ def test_status():
 def test_a_bar_stamped_with_the_date_only_keeps_that_date():
     df = pd.DataFrame({"close": 1.0}, index=pd.DatetimeIndex(["2026-12-18 00:00"], tz="UTC"))
     assert completed(df, "1d", ny("2026-12-18 15:00")).empty
+
+
+def test_a_daily_bar_keeps_one_stamp_however_the_source_stamps_it():
+    df = bars("2026-12-18 09:30", "2026-12-18 16:00")
+    out = tidy(df, "1d")
+    assert list(out.index) == [ny("2026-12-18 09:30")]
+    assert list(tidy(bars("2026-12-18 16:00"), "1w").index) == [ny("2026-12-14 09:30")]
+
+
+def test_a_still_forming_intraday_bar_is_dropped():
+    df = bars("2026-12-18 09:30", "2026-12-18 09:33:17")
+    assert list(tidy(df, "5m").index) == [ny("2026-12-18 09:30")]

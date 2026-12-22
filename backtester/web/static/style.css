@@ -198,3 +198,6 @@ th, td { padding: 5px 10px; }
 }
 :root[data-theme="light"] .desk > section { background: var(--surface-1); }
 @media (max-width: 760px) { header.top nav { order: 5; flex-basis: 100%; } header.top nav a { padding: 4px 2px; } }
+
+.fwd-start { display: inline-flex; gap: 6px; align-items: center; }
+.fwd-start input { width: 5.5em; }

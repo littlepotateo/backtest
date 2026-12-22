@@ -618,6 +618,9 @@ def cmd_forward(args):
             except CodedError as e:                      # one bad download must not stop the other tests
                 failed = True
                 print(f"{test_id}: FAILED [{e.code}] {e}", file=sys.stderr)
+            except Exception as e:                       # e.g. the strategy's own code raising on new data
+                failed = True
+                print(f"{test_id}: FAILED {type(e).__name__}: {e}", file=sys.stderr)
         if failed:
             raise SystemExit(1)
         if not ids:
