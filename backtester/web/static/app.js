@@ -40,7 +40,7 @@ function renderViewButtons(d) {
 }
 function xaxisFor(t, v) {
   const ax = { type: 'date', gridcolor: t.grid, linecolor: t.grid, zeroline: false };
-  if (v.buttons) ax.rangeselector = { activecolor: rgba(t.s1, 0.25), font: { color: t.text2 },
+  if (v.buttons) ax.rangeselector = { bgcolor: t.surface, bordercolor: t.grid, borderwidth: 1, activecolor: rgba(t.s1, 0.25), font: { color: t.text2 },
     buttons: v.buttons.map((b) => ({ count: b.count, label: b.label, step: b.step, stepmode: 'backward' })).concat([{ step: 'all', label: 'All' }]) };
   const x = (v.equity || v.drawdown || {}).x;
   if (x && x.length && v.default_range !== 'all') {
@@ -72,7 +72,8 @@ function drawDrawdown(d, t) {
     line: { color: t.s1, width: 2 }, hovertemplate: '%{y:.1f}%' }];
   if (v.bench_drawdown) traces.push({ x: v.bench_drawdown.x, y: v.bench_drawdown.y, name: (d.benchmark_name || 'Benchmark'), mode: 'lines',
     line: { color: t.s2, width: 2 }, hovertemplate: '%{y:.1f}%' });
-  Plotly.react('drawdown', traces, layout(t, { xaxis: xaxisFor(t, v), yaxis: { gridcolor: t.grid, linecolor: t.grid, ticksuffix: '%', title: { text: 'Fall from peak' } } }), CFG);
+  Plotly.react('drawdown', traces, layout(t, { xaxis: xaxisFor(t, v), yaxis: { gridcolor: t.grid, linecolor: t.grid, ticksuffix: '%', title: { text: 'Fall from peak' } },
+    legend: { orientation: 'h', y: -0.42, font: { color: t.text2 } }, margin: { l: 64, r: 24, t: 16, b: 76 } }), CFG);
 }
 // Zooming or using the range buttons on the growth chart moves the drawdown chart's time axis too, and back.
 let zoomLock = false;

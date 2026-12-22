@@ -73,9 +73,10 @@
   <tbody>{% for t in trades[:6] %}<tr><td>{{ t.symbol }}</td><td>{{ t.side }}</td><td class="n">{{ '{:,.0f}'.format(t.qty) }}</td><td>{{ t.entry_time|string|truncate(10, True, '') }}</td><td>{{ t.exit_time|string|truncate(10, True, '') }}</td>
     <td class="n">{{ '{:,.2f}'.format(t.entry_price) }}</td><td class="n">{{ '{:,.2f}'.format(t.exit_price) }}</td><td class="n {{ 'up' if t.pnl > 0 else 'dn' }}">{{ '{:+,.0f}'.format(t.pnl) }}</td></tr>{% endfor %}</tbody></table></div>
 <p><a href="#tab-trades" data-goto="trades">All trades</a></p>{% else %}<p class="muted">No closed trades.</p>{% endif %}
-{% if r.data_notes %}
+{% set data_only = r.data_notes|selectattr('kind', 'equalto', 'data_note')|list %}
+{% if data_only %}
 <div class="card data-notes"><strong>Notes about the data</strong> (these are not about the strategy)
-  <ul>{% for f in r.data_notes %}<li>{{ f.message }}</li>{% endfor %}</ul>
+  <ul>{% for f in data_only %}<li>{{ f.message }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 {% if r.validation %}

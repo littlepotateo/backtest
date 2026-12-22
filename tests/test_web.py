@@ -245,3 +245,11 @@ def test_result_lists_show_the_verdict(client):
         text = client.get(url).text
         assert 'class="verdict-chip unchecked"' in text, url
         assert any(f'class="verdict-chip {s}"' in text for s in ("failed", "caution", "passed")), url
+
+
+def test_skipped_tests_are_not_listed_as_notes_about_the_data(client, project):
+    path = project / "runs" / "20260101-000001-Trend" / "validation.json"
+    v = json.loads(path.read_text())
+    v["flags"].append({"severity": "info", "test": "walk-forward", "message": "Skipped (too short).", "kind": "note"})
+    path.write_text(json.dumps(v))
+    assert "Notes about the data" not in client.get("/run/20260101-000001-Trend").text

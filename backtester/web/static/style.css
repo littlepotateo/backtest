@@ -196,3 +196,5 @@ th, td { padding: 5px 10px; }
   .desk { grid-template-columns: minmax(0, 1fr); }
   .desk > .d-checks { order: 1; } .desk > .d-chart { order: 2; } .desk > .d-stats { order: 3; }
 }
+:root[data-theme="light"] .desk > section { background: var(--surface-1); }
+@media (max-width: 760px) { header.top nav { order: 5; flex-basis: 100%; } header.top nav a { padding: 4px 2px; } }
