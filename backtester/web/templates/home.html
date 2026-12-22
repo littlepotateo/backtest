@@ -37,9 +37,10 @@
 {% if runs %}
 <h2>Latest results</h2>
 <div class="card scroll"><table>
-  <thead><tr><th>Strategy</th><th>Period</th><th class="n">{{ term('total_return', 'Total return') }}</th><th class="n">{{ term('sharpe', 'Sharpe') }}</th><th class="n">{{ term('drawdown', 'Worst fall') }}</th><th>{{ term('evidence', 'Evidence') }}</th></tr></thead>
+  <thead><tr><th>Strategy</th><th>Period</th><th class="n">{{ term('total_return', 'Total return') }}</th><th class="n">{{ term('sharpe', 'Sharpe') }}</th><th class="n">{{ term('drawdown', 'Worst fall') }}</th><th>Verdict</th><th>{{ term('evidence', 'Evidence') }}</th></tr></thead>
   <tbody>{% for r in runs %}<tr><td><a href="/run/{{ r.id }}">{{ r.strategy }}</a> <span class="muted small">{{ r.universe }}</span></td><td>{{ r.start }} to {{ r.end }}</td>
     <td class="n">{{ r.metrics.total_return|pct }}</td><td class="n">{{ r.metrics.sharpe|num }}</td><td class="n">{{ r.metrics.max_drawdown|pct }}</td>
+    <td><span class="verdict-chip {{ r.state }}">{{ r.word }}</span></td>
     <td>{% if r.validated %}{{ r.trust }}{% else %}<span class="muted">not checked</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
 {% endif %}
 

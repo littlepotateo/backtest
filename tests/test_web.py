@@ -16,6 +16,7 @@ from backtester.engine import CostModel, RunConfig, Runner
 from backtester.explain import explain
 from backtester.web import data as D
 from backtester.web.app import create_app
+from backtester.web.checks import verdict_state
 from backtester.web.jobs import BadRequest, Jobs
 
 
@@ -212,3 +213,43 @@ def test_research_page_shows_papers_and_links_runs(project):
     page = TestClient(create_app(project)).get("/research").text
     assert "A Test Paper" in page and "abstract only" in page and "from the abstract only" in page and "/run/20260101-000001-Trend" in page
     assert "<script>" not in page                                    # raw HTML in notes is escaped
+
+
+# --- redesign: shell, verdict band, tabs -------------------------------------------
+def test_theme_is_set_before_the_page_paints_and_new_backtest_is_the_header_button(client):
+    head, body = client.get("/").text.split("</head>")
+    assert head.index("localStorage.getItem('theme')") < head.index("style.css")
+    assert 'class="run-new" href="/new"' in body
+
+
+def test_result_page_states_the_verdict_before_the_charts(client, project):
+    text = client.get("/run/20260101-000001-Trend").text
+    state = verdict_state(json.loads((project / "runs" / "20260101-000001-Trend" / "validation.json").read_text()))
+    assert state["state"] in ("failed", "caution", "passed")
+    assert f'class="band band-{state["state"]}"' in text and text.index('class="band ') < text.index('id="equity"')
+    for name in ("overview", "monthly", "robustness", "trades", "explanation"):
+        assert f'data-tab="{name}"' in text and f'data-panel="{name}"' in text, name
+    assert 'data-tab="surfaces"' not in text
+    for check in state["rows"]:
+        assert check["name"] in text and check["result"] in text
+
+
+def test_unvalidated_result_says_not_checked_and_option_runs_have_a_surface_tab(client):
+    text = client.get("/run/20260101-000002-ShortCall").text
+    assert 'class="band band-unchecked"' in text and "Not checked" in text and "band-passed" not in text
+    assert 'data-tab="surfaces"' in text
+
+
+def test_result_lists_show_the_verdict(client):
+    for url in ("/", "/runs"):
+        text = client.get(url).text
+        assert 'class="verdict-chip unchecked"' in text, url
+        assert any(f'class="verdict-chip {s}"' in text for s in ("failed", "caution", "passed")), url
+
+
+def test_skipped_tests_are_not_listed_as_notes_about_the_data(client, project):
+    path = project / "runs" / "20260101-000001-Trend" / "validation.json"
+    v = json.loads(path.read_text())
+    v["flags"].append({"severity": "info", "test": "walk-forward", "message": "Skipped (too short).", "kind": "note"})
+    path.write_text(json.dumps(v))
+    assert "Notes about the data" not in client.get("/run/20260101-000001-Trend").text

@@ -1,46 +1,84 @@
 {% extends "base.html" %}
 {% from "_macros.html" import term %}
 {% block title %}{{ r.meta.strategy }} · {{ r.id[:15] }}{% endblock %}
+{% block main_class %}wide{% endblock %}
 {% block main %}
 {% set m = r.metrics %}
-<h1>{{ r.meta.strategy }}</h1>
-<p class="sub">{{ r.meta.universe|join(', ') }} · {{ r.meta.interval }} bars · {{ m.start[:10] }} to {{ m.end[:10] }} · {{ r.meta.backend }} backend ·
- data: {% for s, d in r.meta.data.items() %}{{ s }} ({{ d.source }}){% if not loop.last %}, {% endif %}{% endfor %}<br>
- parameters <code>{{ r.meta.params }}</code></p>
-<div class="row">
-  <a class="btn primary" href="/rerun/{{ r.id }}">Re-run with changes</a>
-  <a class="btn" href="/compare?a={{ r.id }}">Compare with another run</a>
-  <button type="button" class="danger" id="delete-run" data-id="{{ r.id }}">Delete this result</button>
-  {% if r.trust %}<span class="chip" title="How well the tests support the result; not a forecast">Evidence: {{ r.trust[0] }}</span>
-  <span class="chip">{{ r.evidence_flags|selectattr('severity','equalto','high')|list|length }} serious · {{ r.evidence_flags|selectattr('severity','equalto','medium')|list|length }} moderate concerns</span>
-  {% if r.risk_flags %}<span class="chip" title="{{ r.risk_flags|map(attribute='message')|join(' ') }}">Risk warning: see below</span>{% endif %}
-  {% else %}<a class="btn" href="/rerun/{{ r.id }}" title="Runs the robustness tests on this strategy">Validate this result</a>{% endif %}
+<div class="band band-{{ state.state }}" role="status">
+  <div class="stamp">{{ state.word }}</div>
+  <div class="who">
+    <h1>{{ r.meta.strategy }}</h1>
+    <p>{{ r.meta.universe|join(', ') }} · {{ r.meta.interval }} bars · {{ m.start[:10] }} to {{ m.end[:10] }}. {{ state.summary }}</p>
+    {% if r.trust %}<span class="chip" title="How well the tests support the result; not a forecast">Evidence: {{ r.trust[0] }}</span>{% endif %}
+    {% if r.risk_flags %}<span class="chip" title="{{ r.risk_flags|map(attribute='message')|join(' ') }}">Risk warning: see the checks</span>{% endif %}
+  </div>
+  {% if state.rows %}<dl class="tally">
+    <div><dt>failed</dt><dd>{{ state.tally.fail }}</dd></div><div><dt>caution</dt><dd>{{ state.tally.warn }}</dd></div>
+    <div><dt>passed</dt><dd>{{ state.tally['pass'] }}</dd></div><div><dt>not run</dt><dd>{{ state.tally.skip }}</dd></div>
+  </dl>{% endif %}
 </div>
-{% if r.verdict %}
-<div class="card verdict verdict-{{ r.verdict.level }}" role="status">
-  <strong>Strategy result:</strong> {{ r.verdict.text }}
-  <p class="note">This describes the backtest. Read the evidence rating and the notes below before relying on it.</p>
-</div>
-{% endif %}
-
-<nav class="jump" aria-label="On this page"><a href="#explanation">Summary</a><a href="#equity-h">Growth</a><a href="#monthly-h">Monthly</a>
-  {% if v %}<a href="#tests-h">Tests</a>{% endif %}{% if option_dates %}<a href="#surfaces-h">Option surfaces</a>{% endif %}<a href="#trades-h">Trades</a></nav>
-<div class="tiles">
-  <div class="tile"><div class="label">{{ term("total_return", "Total return") }}</div><div class="value">{{ m.total_return|pct }}</div>
-    <div class="note">{% if m.benchmark_total_return is not none %}{{ r.meta.benchmark }} buy and hold: {{ m.benchmark_total_return|pct }}{% else %}{{ m.cagr|pct }} a year{% endif %}</div></div>
-  <div class="tile"><div class="label">{{ term("annual", "Annual return") }}</div><div class="value">{{ m.cagr|pct }}</div><div class="note">volatility {{ m.volatility|pct }}</div></div>
-  <div class="tile"><div class="label">{{ term("sharpe", "Sharpe ratio") }}</div><div class="value">{{ m.sharpe|num }}</div><div class="note">Sortino {{ m.sortino|num }}</div></div>
-  <div class="tile"><div class="label">{{ term("drawdown", "Worst fall") }}</div><div class="value">{{ m.max_drawdown|pct }}</div>
-    <div class="note">{% if m.benchmark_max_drawdown is not none %}{{ r.meta.benchmark }}: {{ m.benchmark_max_drawdown|pct }}{% else %}longest {{ m.longest_drawdown_days }} days{% endif %}</div></div>
-  <div class="tile"><div class="label">{{ term("trades", "Closed trades") }}</div><div class="value">{{ m.trades }}</div><div class="note">win rate {{ m.win_rate|pct(0) }}</div></div>
+<div class="tabbar">
+  <nav class="tabs" aria-label="Parts of this result">
+    {% for key, label in [('overview', 'Overview'), ('monthly', 'Monthly returns'), ('robustness', 'Robustness'), ('trades', 'Trades'), ('explanation', 'Explanation')] + ([('surfaces', 'Option surfaces')] if option_dates else []) %}
+    <a href="#tab-{{ key }}" data-tab="{{ key }}">{{ label }}</a>{% endfor %}
+  </nav>
+  <div class="actions-bar">
+    <a class="btn" href="/rerun/{{ r.id }}">Re-run with changes</a>
+    <a class="btn" href="/compare?a={{ r.id }}">Compare with another run</a>
+    {% if not r.trust %}<a class="btn primary" href="/rerun/{{ r.id }}" title="Runs the robustness tests on this strategy">Validate this result</a>{% endif %}
+    <button type="button" class="danger" id="delete-run" data-id="{{ r.id }}">Delete this result</button>
+  </div>
 </div>
 
-{% if r.data_notes %}
+<div class="panel" id="tab-overview" data-panel="overview">
+<div class="desk">
+  <section class="d-stats">
+    <h2>Statistics</h2>
+    <table class="stats">
+      <tr><th></th><th class="n">Strategy</th><th class="n">{% if m.benchmark_total_return is not none %}{{ r.meta.benchmark }}{% endif %}</th></tr>
+      <tr><td>{{ term("total_return", "Total return") }}</td><td class="n {{ 'up' if m.total_return > 0 else 'dn' }}">{{ m.total_return|pct }}</td><td class="n">{% if m.benchmark_total_return is not none %}{{ m.benchmark_total_return|pct }}{% endif %}</td></tr>
+      <tr><td>{{ term("annual", "Annual return") }}</td><td class="n">{{ m.cagr|pct }}</td><td class="n">{% if m.benchmark_cagr is not none %}{{ m.benchmark_cagr|pct }}{% endif %}</td></tr>
+      <tr><td>{{ term("drawdown", "Worst fall") }}</td><td class="n">{{ m.max_drawdown|pct }}</td><td class="n">{% if m.benchmark_max_drawdown is not none %}{{ m.benchmark_max_drawdown|pct }}{% endif %}</td></tr>
+      <tr><td>{{ term("sharpe", "Sharpe ratio") }}</td><td class="n">{{ m.sharpe|num }}</td><td></td></tr>
+      <tr><td>Sortino</td><td class="n">{{ m.sortino|num }}</td><td></td></tr>
+      <tr><td>Volatility</td><td class="n">{{ m.volatility|pct }}</td><td></td></tr>
+      <tr><td>{{ term("trades", "Closed trades") }}</td><td class="n">{{ m.trades }}</td><td></td></tr>
+      <tr><td>Win rate</td><td class="n">{{ m.win_rate|pct(0) }}</td><td></td></tr>
+      <tr><td>Profit factor</td><td class="n">{{ m.profit_factor|num }}</td><td></td></tr>
+      <tr><td>Time invested</td><td class="n">{{ m.time_in_market|pct(0) }}</td><td></td></tr>
+      <tr><td>Longest fall</td><td class="n">{{ m.longest_drawdown_days }} days</td><td></td></tr>
+    </table>
+    {% if m.trading_days < 252 %}<p class="legend-note">Annual figures are scaled up from {{ m.trading_days }} trading days, less than a year. Treat them with care.</p>{% endif %}
+  </section>
+  <section class="d-chart">
+    <h2 id="equity-h">Growth of the account</h2>
+    <div class="row view-row"><div id="chart-views" class="view-toggle" role="group" aria-label="Chart resolution"></div>
+      <label><input type="checkbox" id="log-scale" data-redraw> Log scale</label></div>
+    <div id="equity" class="chart" role="img" aria-label="Account value over time, strategy against benchmark"></div>
+    <div id="drawdown" class="chart short" role="img" aria-label="Fall from the previous peak over time"></div>
+    <p class="legend-note">Zoom with the buttons above each chart or by dragging. Table view of the same data: monthly returns tab.</p>
+  </section>
+  <section class="d-checks">
+    <h2>Trust checks</h2>
+    {% if state.rows %}<ul class="checks">{% for c in state.rows %}
+      <li class="{{ c.status }}"><span class="mark" aria-hidden="true">{{ {'fail': '✕', 'warn': '!', 'pass': '✓', 'skip': '–'}[c.status] }}</span>
+        <div><div class="head"><span>{{ c.name }}</span><span class="result">{{ c.result }}</span></div><p>{{ c.detail }}</p></div></li>{% endfor %}
+    </ul>{% else %}<p>This result has not been checked. <a href="/rerun/{{ r.id }}">Run the robustness tests</a>.</p>{% endif %}
+  </section>
+</div>
+
+<h2 class="small-h">Latest trades</h2>
+{% if trades %}<div class="scroll"><table>
+  <thead><tr><th>Symbol</th><th>Side</th><th class="n">Quantity</th><th>Opened</th><th>Closed</th><th class="n">Entry</th><th class="n">Exit</th><th class="n">Profit</th></tr></thead>
+  <tbody>{% for t in trades[:6] %}<tr><td>{{ t.symbol }}</td><td>{{ t.side }}</td><td class="n">{{ '{:,.0f}'.format(t.qty) }}</td><td>{{ t.entry_time|string|truncate(10, True, '') }}</td><td>{{ t.exit_time|string|truncate(10, True, '') }}</td>
+    <td class="n">{{ '{:,.2f}'.format(t.entry_price) }}</td><td class="n">{{ '{:,.2f}'.format(t.exit_price) }}</td><td class="n {{ 'up' if t.pnl > 0 else 'dn' }}">{{ '{:+,.0f}'.format(t.pnl) }}</td></tr>{% endfor %}</tbody></table></div>
+<p><a href="#tab-trades" data-goto="trades">All trades</a></p>{% else %}<p class="muted">No closed trades.</p>{% endif %}
+{% set data_only = r.data_notes|selectattr('kind', 'equalto', 'data_note')|list %}
+{% if data_only %}
 <div class="card data-notes"><strong>Notes about the data</strong> (these are not about the strategy)
-  <ul>{% for f in r.data_notes %}<li>{{ f.message }}</li>{% endfor %}</ul>
+  <ul>{% for f in data_only %}<li>{{ f.message }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
-
 {% if r.validation %}
 <div class="card improve" id="improve">
   <div class="row between">
@@ -72,21 +110,9 @@
 <div class="card improve"><strong>Improve this strategy</strong> <span class="note">Validate this result first. Claude needs the tests to find the weaknesses.</span></div>
 {% endif %}
 
-<h2 id="explanation">What the backtest says</h2>
-{% if r.narrative_html %}<div class="card prose">{{ r.narrative_html|safe }}</div>{% endif %}
-{% if r.explanation_html %}<div class="card prose">{{ r.explanation_html|safe }}</div>
-{% else %}<div class="card">No explanation yet. Run <code>bt validate</code> for this strategy, or <code>bt explain runs/{{ r.id }}</code>.</div>{% endif %}
-
-<h2 id="equity-h">Growth of the account</h2>
-<div class="card">
-  <div class="row view-row"><div id="chart-views" class="view-toggle" role="group" aria-label="Chart resolution"></div>
-    <label><input type="checkbox" id="log-scale" data-redraw> Log scale</label></div>
-  <p class="legend-note">Zoom with the buttons above each chart or by dragging. Intraday strategies open on their last five sessions at bar level; daily strategies on their last year, with weekly and monthly summaries.</p>
-  <div id="equity" class="chart" role="img" aria-label="Account value over time, strategy against benchmark"></div>
-  <div id="drawdown" class="chart" role="img" aria-label="Fall from the previous peak over time"></div>
-  <p class="legend-note">Table view of the same data: monthly returns below.</p>
 </div>
 
+<div class="panel" id="tab-monthly" data-panel="monthly">
 <h2 id="monthly-h">Monthly returns</h2>
 <div class="card scroll">
 <table class="heat">
@@ -105,6 +131,9 @@
 <p class="legend-note">Blue: gain. Red: loss. Gray: near zero. The sign is also in the number.</p>
 </div>
 
+</div>
+
+<div class="panel" id="tab-robustness" data-panel="robustness">
 {% if v %}
 <h2 id="tests-h">Does it hold up?</h2>
 <p class="muted small">Each test tries to break the result. {{ term("walk_forward", "Walk-forward") }}, {{ term("monte_carlo", "Monte Carlo") }} and {{ term("kelly", "Kelly sizing") }} are explained when you hover over them.</p>
@@ -139,7 +168,37 @@
   <tbody>{% for g in v.regimes.trend %}<tr><td>{{ g.regime }}</td><td class="n">{{ g.share_of_time|pct(0) }}</td><td class="n">{{ g.total_return|pct }}</td><td class="n">{{ g.max_drawdown|pct }}</td><td class="n">{{ g.trades }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
 {% endif %}
 
+{% if not v %}<h2>Does it hold up?</h2><div class="card">The robustness tests have not been run on this result. <a href="/rerun/{{ r.id }}">Validate it</a>.</div>{% endif %}
+</div>
+
+<div class="panel" id="tab-trades" data-panel="trades">
+<h2 id="trades-h">Latest trades</h2>
+<div class="card scroll"><table>
+  <thead><tr><th>Symbol</th><th>Side</th><th class="n">Quantity</th><th>Opened</th><th>Closed</th><th class="n">Entry</th><th class="n">Exit</th><th class="n">Profit</th><th class="n">Return</th></tr></thead>
+  <tbody>{% for t in trades %}<tr><td>{{ t.symbol }}</td><td>{{ t.side }}</td><td class="n">{{ '{:,.0f}'.format(t.qty) }}</td><td>{{ t.entry_time|string|truncate(10, True, '') }}</td><td>{{ t.exit_time|string|truncate(10, True, '') }}</td>
+    <td class="n">{{ '{:,.2f}'.format(t.entry_price) }}</td><td class="n">{{ '{:,.2f}'.format(t.exit_price) }}</td><td class="n">{{ '{:,.0f}'.format(t.pnl) }}</td><td class="n">{{ t['return']|pct }}</td></tr>{% endfor %}</tbody></table>
+  <p class="legend-note">The most recent 100 closed trades. For rebalanced portfolios every partial sale counts as a trade. Option quantities are in share-equivalents (100 per contract).</p></div>
+
+</div>
+
+<div class="panel" id="tab-explanation" data-panel="explanation">
+{% if r.verdict %}
+<div class="card verdict verdict-{{ r.verdict.level }}" role="status">
+  <strong>Strategy result:</strong> {{ r.verdict.text }}
+  <p class="note">This describes the backtest. Read the evidence rating and the notes below before relying on it.</p>
+</div>
+{% endif %}
+
+<p class="sub">Parameters <code>{{ r.meta.params }}</code> · {{ r.meta.backend }} backend · data: {% for s, d in r.meta.data.items() %}{{ s }} ({{ d.source }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+<h2 id="explanation">What the backtest says</h2>
+{% if r.narrative_html %}<div class="card prose">{{ r.narrative_html|safe }}</div>{% endif %}
+{% if r.explanation_html %}<div class="card prose">{{ r.explanation_html|safe }}</div>
+{% else %}<div class="card">No explanation yet. Run <code>bt validate</code> for this strategy, or <code>bt explain runs/{{ r.id }}</code>.</div>{% endif %}
+
+</div>
+
 {% if option_dates %}
+<div class="panel" id="tab-surfaces" data-panel="surfaces">
 <h2 id="surfaces-h">Option surfaces (3D)</h2>
 <div class="card">
   <div class="row">
@@ -160,14 +219,10 @@
   <p id="surf-msg" class="legend-note"></p>
   <script>window.RUN_ID = {{ r.id|tojson }};</script>
 </div>
-{% endif %}
 
-<h2 id="trades-h">Latest trades</h2>
-<div class="card scroll"><table>
-  <thead><tr><th>Symbol</th><th>Side</th><th class="n">Quantity</th><th>Opened</th><th>Closed</th><th class="n">Entry</th><th class="n">Exit</th><th class="n">Profit</th><th class="n">Return</th></tr></thead>
-  <tbody>{% for t in trades %}<tr><td>{{ t.symbol }}</td><td>{{ t.side }}</td><td class="n">{{ '{:,.0f}'.format(t.qty) }}</td><td>{{ t.entry_time|string|truncate(10, True, '') }}</td><td>{{ t.exit_time|string|truncate(10, True, '') }}</td>
-    <td class="n">{{ '{:,.2f}'.format(t.entry_price) }}</td><td class="n">{{ '{:,.2f}'.format(t.exit_price) }}</td><td class="n">{{ '{:,.0f}'.format(t.pnl) }}</td><td class="n">{{ t['return']|pct }}</td></tr>{% endfor %}</tbody></table>
-  <p class="legend-note">The most recent 100 closed trades. For rebalanced portfolios every partial sale counts as a trade. Option quantities are in share-equivalents (100 per contract).</p></div>
+</div>
+
+{% endif %}
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {

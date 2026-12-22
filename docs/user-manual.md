@@ -217,6 +217,10 @@ Start it with `bt serve` (or the launcher). Pages:
 | Research | Drop a PDF to analyse a paper; search OpenAlex or Consensus; see requests; browse the paper library (claims, status, linked runs). |
 | Jobs | Watch a background download, run or analysis, and its activity log. |
 
+**A result page.** A band at the top gives the verdict with a count of checks: **Failed** (any serious concern), **Caution** (a moderate concern, or a test that did not run), **Passed** (every test ran with no serious or moderate concern) or **Not checked** (not validated). Notes about the price data do not count. The verdict is a summary for reading, not a new test; the evidence rating beside it is unchanged. Below are tabs: Overview (statistics, charts, trust checks, latest trades), Monthly returns, Robustness, Trades, Explanation and, for options, Option surfaces.
+
+**Light and dark.** The dashboard opens dark; **Light / dark** switches, and the browser remembers the choice.
+
 **Charts.** The growth and drawdown charts show the resolution the strategy's data supports. Intraday strategies (for example 5-minute bars) show their bars with the time of day in New York time, opening on the last five sessions; choose Daily, Weekly or Monthly with the toggle above the chart. Daily strategies open on their last year, with weekly and monthly summaries. The range buttons above each chart set the view, and zooming one chart moves the other. Drawdown summaries show the worst fall in each period. For runs of more than 60,000 bars, the bar view is thinned (every nth bar, labelled on the toggle) so it stays drawable; use Daily for the whole period.
 
 **Improve with Claude.** On a validated run, the **Improve with Claude** button asks Claude to review the run's results, flags, tests and costs with the strategy's code. The proposal (what is weak and why, the evidence, hypotheses, and the tests to confirm them on other data) is saved with the run. If Claude proposes an improved version, it is saved as a draft beside the original, on the Strategies page for review. The original is kept, and the draft does not run until you approve it.
