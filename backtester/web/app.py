@@ -25,6 +25,7 @@ from backtester.data.cache import Cache
 from backtester.web import data as D
 from backtester.web import routes, surfaces
 from backtester.web import strategies as S
+from backtester.web.checks import verdict_state
 from backtester.web.glossary import GLOSSARY
 from backtester.web.jobs import BadRequest, Jobs
 from backtester.web.tasks import Tasks
@@ -165,7 +166,7 @@ def create_app(root: str | Path | None = None) -> FastAPI:
             except BadRequest:
                 draft_state = {"job": dv["job"], "status": "not found", "run_id": None}
         return page(request, "run.html", r=r, v=v, charts=charts, option_dates=option_dates,
-                    trades=trades.to_dict(orient="records"), tests=v.get("tests_run", []),
+                    trades=trades.to_dict(orient="records"), state=verdict_state(r["validation"]),
                     can_improve=bool(r["validation"]) and strategy_ok, draft_state=draft_state)
 
     @app.get("/api/run/{run_id}/surface")

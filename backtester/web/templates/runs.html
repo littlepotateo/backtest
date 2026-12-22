@@ -10,7 +10,7 @@
 <div class="card scroll">
 <table id="runs-table">
   <thead><tr><th>Run</th><th>Strategy</th><th>Universe</th><th>Period</th><th class="n">Total return</th><th class="n">Annual</th>
-  <th class="n">Sharpe</th><th class="n">Max drawdown</th><th class="n">Trades</th><th>Evidence</th><th>Data</th></tr></thead>
+  <th class="n">Sharpe</th><th class="n">Max drawdown</th><th class="n">Trades</th><th>Verdict</th><th>Evidence</th><th>Data</th></tr></thead>
   <tbody>
   {% for r in runs %}
   <tr>
@@ -19,6 +19,7 @@
     <td>{{ r.universe }}</td><td>{{ r.start }} to {{ r.end }}</td>
     <td class="n">{{ r.metrics.total_return|pct }}</td><td class="n">{{ r.metrics.cagr|pct }}</td>
     <td class="n">{{ r.metrics.sharpe|num }}</td><td class="n">{{ r.metrics.max_drawdown|pct }}</td><td class="n">{{ r.metrics.trades }}</td>
+    <td><span class="verdict-chip {{ r.state }}">{{ r.word }}</span></td>
     <td>{% if r.validated %}{{ r.trust }}{% if r.high %} · {{ r.high }} serious{% endif %}{% if r.risk_warning %} · risk warning{% endif %}{% else %}<span class="legend-note">not validated</span>{% endif %}</td>
     <td>{{ r.sources|join(', ') }}</td>
   </tr>

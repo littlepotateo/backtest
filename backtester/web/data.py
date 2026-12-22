@@ -15,6 +15,7 @@ from backtester.analysis.metrics import daily_equity
 from backtester.explain import explain, trust_level
 from backtester.explain.report import RISK_TESTS
 from backtester.outcome import verdict
+from backtester.web.checks import verdict_state
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 NY = "America/New_York"
@@ -51,7 +52,9 @@ def summarise(d: Path) -> dict | None:
     validation = _read_json(d / "validation.json")
     flags = validation["flags"] if validation else None
     trust = trust_level(flags)[0] if flags is not None else None
+    state = verdict_state(validation)
     return {
+        "state": state["state"], "word": state["word"],
         "id": d.name, "strategy": meta.get("strategy"), "universe": ", ".join(meta.get("universe", [])),
         "interval": meta.get("interval"), "params": meta.get("params", {}),
         "start": metrics["start"][:10], "end": metrics["end"][:10], "metrics": metrics,

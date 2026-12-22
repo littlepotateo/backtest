@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Backtester{% endblock %}</title>
+<script data-theme-init>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="{{ static('style.css') }}">
 <script src="/static/plotly.min.js"></script>
 {% block head %}{% endblock %}
@@ -15,21 +16,21 @@
   <a class="brand" href="/">Strategy backtester</a>
   <nav aria-label="Main">
     <a href="/" {% if nav == '/' %}aria-current="page"{% endif %}>Home</a>
-    <a href="/strategies" {% if nav == '/strategies' %}aria-current="page"{% endif %}>Strategies</a>
-    <a href="/new" {% if nav == '/new' %}aria-current="page"{% endif %}>New backtest</a>
     <a href="/runs" {% if nav == '/runs' or nav.startswith('/run/') or nav.startswith('/rerun') or nav.startswith('/jobs') %}aria-current="page"{% endif %}>Results</a>
+    <a href="/strategies" {% if nav == '/strategies' %}aria-current="page"{% endif %}>Strategies</a>
+    <a href="/compare" {% if nav == '/compare' %}aria-current="page"{% endif %}>Compare</a>
     <a href="/data" {% if nav == '/data' %}aria-current="page"{% endif %}>Data</a>
     <a href="/research" {% if nav == '/research' %}aria-current="page"{% endif %}>Research</a>
-    <a href="/compare" {% if nav == '/compare' %}aria-current="page"{% endif %}>Compare</a>
   </nav>
   <button id="refresh-btn" type="button" title="Reload everything from disk and clear filters, selections and finished activity messages">↻ Refresh</button>
   <button id="theme-toggle" type="button" aria-label="Switch between light and dark">Light / dark</button>
+  <a class="run-new" href="/new" {% if nav == '/new' %}aria-current="page"{% endif %}>New backtest</a>
 </header>
 {% if missing_packages %}<div class="banner bad" role="alert"><strong>Some required packages are missing:</strong> {{ missing_packages|join(', ') }}.
   Some features (such as reading dropped PDFs or uploads) will fail until they are installed. Close this dashboard and start it again with
   <code>start.sh</code> (Mac: <code>Start Backtester.command</code>, Windows: <code>start.bat</code>); it installs them.</div>{% endif %}
 <div id="toasts" role="status" aria-live="polite"></div>
-<main>{% block main %}{% endblock %}</main>
+<main class="{% block main_class %}{% endblock %}">{% block main %}{% endblock %}</main>
 <footer>Simulated results from historical prices, not investment advice. Option prices are modelled, not quotes.<br><span class="muted small">Server version {{ server_version }}</span></footer>
 </body>
 </html>

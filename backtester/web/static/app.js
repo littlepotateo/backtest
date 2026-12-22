@@ -3,8 +3,7 @@ const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValu
 function tokens() {
   return { s1: cssVar('--series-1'), s2: cssVar('--series-2'), text: cssVar('--text-primary'), text2: cssVar('--text-secondary'),
            muted: cssVar('--text-muted'), grid: cssVar('--grid'), surface: cssVar('--surface-1'), pos: cssVar('--pos'),
-           neg: cssVar('--neg'), mid: cssVar('--mid'), dark: document.documentElement.dataset.theme === 'dark' ||
-           (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches) };
+           neg: cssVar('--neg'), mid: cssVar('--mid'), dark: document.documentElement.dataset.theme !== 'light' };
 }
 const rgba = (hex, a) => { const h = hex.replace('#', ''); const n = parseInt(h, 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
@@ -184,6 +183,31 @@ function draw() {
   drawCompare(t);
   drawSurface(t);
 }
+// Result page tabs. Without this script every section simply shows, one after another.
+function setupTabs() {
+  const tabs = [...document.querySelectorAll('[data-tab]')], panels = [...document.querySelectorAll('[data-panel]')];
+  if (!tabs.length) return;
+  const show = (name) => {
+    tabs.forEach((a) => a.setAttribute('aria-selected', String(a.dataset.tab === name)));
+    panels.forEach((p) => { p.hidden = p.dataset.panel !== name; });
+    // a chart drawn while its tab was hidden has the wrong width until it is resized
+    panels.filter((p) => !p.hidden).forEach((p) => p.querySelectorAll('.js-plotly-plot').forEach((c) => Plotly.Plots.resize(c)));
+  };
+  const fromHash = () => {
+    const h = location.hash.slice(1), named = tabs.find((a) => a.dataset.tab === h || 'tab-' + a.dataset.tab === h);
+    if (named) return named.dataset.tab;
+    const target = h && document.getElementById(h), panel = target && target.closest('[data-panel]');
+    return panel ? panel.dataset.panel : tabs[0].dataset.tab;
+  };
+  document.querySelectorAll('[data-tab], [data-goto]').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    const name = a.dataset.tab || a.dataset.goto;
+    history.replaceState(null, '', '#' + name);
+    show(name);
+  }));
+  window.addEventListener('hashchange', () => show(fromHash()));
+  show(fromHash());
+}
 function setTheme(mode) {
   if (mode) document.documentElement.dataset.theme = mode; else delete document.documentElement.dataset.theme;
   try { localStorage.setItem('theme', mode || ''); } catch (e) {}
@@ -198,5 +222,5 @@ document.addEventListener('DOMContentLoaded', () => {
   if (f) f.addEventListener('input', () => { const q = f.value.toLowerCase();
     document.querySelectorAll('#runs-table tbody tr').forEach((tr) => { tr.hidden = !tr.textContent.toLowerCase().includes(q); }); });
   draw();
+  setupTabs();
 });
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
