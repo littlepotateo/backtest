@@ -94,7 +94,7 @@ def test_fetch_many_carries_on_after_a_failure(cache, monkeypatch):
     assert any("BAD: FAILED" in x for x in log)
 
 
-def test_update_all_restarts_a_week_before_the_last_bar(cache, monkeypatch):
+def test_update_all_redownloads_daily_data_from_its_start(cache, monkeypatch):
     cache.save("SPY", "1d", fake_bars(), source="yahoo")
     cache.save("MANUAL", "1d", fake_bars(), source="csv")
     end_before = pd.Timestamp(cache.meta("SPY", "1d")["end"])
@@ -102,8 +102,8 @@ def test_update_all_restarts_a_week_before_the_last_bar(cache, monkeypatch):
     monkeypatch.setattr(service, "fetch_yahoo", lambda s, i, start, allow_nonpositive=False: starts.append((s, start)) or fake_bars(40))
     r = service.update_all(cache)
     assert [s for s, _ in starts] == ["SPY"]                 # only Yahoo datasets are refreshed
-    assert starts[0][1] == (end_before - pd.Timedelta(days=7)).strftime("%Y-%m-%d") and len(r["done"]) == 1
-    assert pd.Timestamp(cache.meta("SPY", "1d")["end"]) > end_before        # the new bars were merged in
+    assert starts[0][1] == "2024-01-02" and len(r["done"]) == 1
+    assert pd.Timestamp(cache.meta("SPY", "1d")["end"]) > end_before        # the new bars were added
     empty = []
     service.update_all(Cache(cache.root.parent / "other"), empty.append)
     assert "Nothing to update" in empty[0]
@@ -184,3 +184,71 @@ def test_doctor_reports_each_check(cache):
     assert all({"name", "ok", "detail", "hint"} <= set(c) for c in checks)
     assert next(c for c in checks if c["name"] == "Python version")["ok"]
     assert next(c for c in checks if c["name"] == "Installed packages")["ok"]
+
+
+class FakeYahoo:
+    """Serves one price history from `start` on. A dividend or split rebases every bar, including old ones."""
+    def __init__(self, monkeypatch, bars):
+        self.bars, self.starts = bars, []
+        monkeypatch.setattr(service, "fetch_yahoo", self)
+
+    def __call__(self, symbol, interval, start, allow_nonpositive=False):
+        self.starts.append(start)
+        return self.bars[self.bars.index >= pd.Timestamp(start, tz="UTC")].copy()
+
+    def dividend(self):
+        self.bars["adj_factor"] *= 0.98
+
+    def split(self):
+        self.bars[["open", "high", "low", "close"]] /= 2
+
+
+def refresh_by_update(cache, interval):
+    assert not service.update_all(cache)["failed"]
+
+
+def refresh_from_a_later_start(cache, interval):
+    service.fetch_symbol(cache, "SPY", interval, "2024-02-01")
+
+
+@pytest.mark.parametrize("refresh", [refresh_by_update, refresh_from_a_later_start])
+@pytest.mark.parametrize("event", ["dividend", "split"])
+@pytest.mark.parametrize("interval", ["1d", "1w"])
+def test_a_rebased_history_leaves_no_seam(cache, monkeypatch, interval, event, refresh):
+    feed = FakeYahoo(monkeypatch, fake_bars(60))
+    service.fetch_symbol(cache, "SPY", interval, "2024-01-01")
+    getattr(feed, event)()
+    refresh(cache, interval)
+    pd.testing.assert_frame_equal(cache.load("SPY", interval), feed.bars, check_freq=False, check_names=False)
+
+
+def test_a_failed_refresh_keeps_the_cached_history(cache, monkeypatch):
+    FakeYahoo(monkeypatch, fake_bars(60))
+    service.fetch_symbol(cache, "SPY", "1d", "2024-01-01")
+    before = cache.load("SPY", "1d")
+
+    def boom(*a, **k):
+        raise DataError("Yahoo is limiting requests.")
+    monkeypatch.setattr(service, "fetch_yahoo", boom)
+    assert service.update_all(cache)["failed"]
+    pd.testing.assert_frame_equal(cache.load("SPY", "1d"), before)
+
+
+@pytest.mark.parametrize("part", [slice(30, None), slice(None, 30)])
+def test_a_download_missing_part_of_the_cached_history_is_refused(cache, monkeypatch, part):
+    feed = FakeYahoo(monkeypatch, fake_bars(60))
+    service.fetch_symbol(cache, "SPY", "1d", "2024-01-01")
+    before = cache.load("SPY", "1d")
+    feed.bars = feed.bars.iloc[part]
+    with pytest.raises(DataError, match="kept unchanged"):
+        service.fetch_symbol(cache, "SPY", "1d")
+    pd.testing.assert_frame_equal(cache.load("SPY", "1d"), before)
+
+
+def test_intraday_bars_older_than_yahoo_keeps_survive_an_update(cache, monkeypatch):
+    today = pd.Timestamp.now(tz="UTC").normalize()
+    old = fake_bars(10, today - pd.Timedelta(days=200))
+    cache.save("SPY", "5m", old, source="yahoo")
+    FakeYahoo(monkeypatch, fake_bars(10, today - pd.Timedelta(days=20)))
+    service.update_all(cache)
+    assert len(cache.load("SPY", "5m")) == 20
