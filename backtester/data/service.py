@@ -13,7 +13,7 @@ import pandas as pd
 
 from backtester.data.cache import INTERVAL_SECONDS, Cache, from_csv, normalise_bars
 from backtester.data.ibkr import parse_ibkr_history
-from backtester.data.yahoo import DataError, clamp_start, fetch_yahoo
+from backtester.data.yahoo import INTRADAY_LIMIT_DAYS, DataError, clamp_start, fetch_yahoo
 
 RATE_SYMBOL = "^IRX"
 NON_PRICE = {RATE_SYMBOL}                 # series that may be zero or negative
@@ -44,14 +44,28 @@ def clean_symbols(text: str) -> list[str]:
 
 def fetch_symbol(cache: Cache, symbol: str, interval: str = "1d", start: str | None = None,
                  log: Log = _quiet) -> dict:
-    """Download one symbol from Yahoo and merge it into the cache. Returns a summary."""
+    """Download one symbol from Yahoo into the cache. Returns a summary.
+
+    Yahoo rebases its whole history after a dividend (adj_factor) or a split (prices), so daily and weekly data is
+    downloaded again from the cached start and replaces the file; stitching new rows onto old ones would leave a false
+    return at the join. Intraday bars are merged, because Yahoo keeps only the recent ones."""
     symbol = symbol.upper()
+    replace = interval not in INTRADAY_LIMIT_DAYS
+    old = None
+    if replace and cache.has(symbol, interval) and cache.meta(symbol, interval).get("source") == "yahoo":
+        old = cache.load(symbol, interval).index
+        start = min(start or "1990-01-01", str(old[0].date()), key=pd.Timestamp)
     start, note = clamp_start(interval, start)
     log(f"Downloading {symbol} ({interval}) from Yahoo Finance…")
     if note:
         log(note)
     bars = fetch_yahoo(symbol, interval, start or "1990-01-01", allow_nonpositive=symbol in NON_PRICE)
-    saved = cache.save(symbol, interval, bars, source="yahoo",
+    slack = pd.Timedelta(days=7)
+    if old is not None and (bars.index[0] > old[0] + slack or bars.index[-1] < old[-1] - slack):
+        raise DataError(f"Yahoo sent only {bars.index[0].date()} to {bars.index[-1].date()} for {symbol}, less than the "
+                        f"cached {old[0].date()} to {old[-1].date()}. The cached data was kept unchanged. Try again later; "
+                        "if it persists, delete the dataset and download it again.", "BT-DATA-014")
+    saved = cache.save(symbol, interval, bars, source="yahoo", merge=not replace,
                        adjusted="not a price" if symbol in NON_PRICE else "split-adjusted; adj_factor adds dividends",
                        allow_nonpositive=symbol in NON_PRICE)
     msg = (f"{symbol} {interval}: {len(saved):,} bars cached "
@@ -83,7 +97,8 @@ def fetch_many(cache: Cache, symbols: list[str], interval: str = "1d", start: st
 
 
 def update_all(cache: Cache, log: Log = _quiet) -> dict:
-    """Bring every cached Yahoo dataset up to date (re-downloading from a week before its last bar)."""
+    """Bring every cached Yahoo dataset up to date. Intraday data is re-downloaded from a week before its last bar;
+    daily and weekly data in full (see fetch_symbol)."""
     done, failed = [], []
     items = [m for m in cache.list() if m.get("source") == "yahoo"]
     if not items:
