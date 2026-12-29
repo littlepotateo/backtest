@@ -25,6 +25,15 @@ simply re-enter on the next bar. Taking every trade must reproduce the unfiltere
 - The rest is tested forward in 5 folds: train on episodes that closed before the test fold's first entry, predict the
   fold. An entry is taken when the predicted probability is at least the training win rate.
 
+## Correlation indicator
+Shown by `bt filter train` whenever there are two or more symbols, and saved with the run:
+- the correlation of daily returns between every pair, from dates before the locked span only;
+- pairs at **0.7** or more (either sign) marked as correlated;
+- an **effective number of symbols**, N² divided by the sum of all squared correlations (1 when all move together,
+  N when none do), and the pooled episode count scaled by that share.
+
+It informs only: the floor of 200 still counts actual episodes. The scaled count is a rough guide.
+
 ## Rules
 - Fewer than **200** development episodes: refuse. A floor chosen here, not proof that 200 is enough.
 - **Models:** logistic regression and a random forest, with fixed settings written in the code.

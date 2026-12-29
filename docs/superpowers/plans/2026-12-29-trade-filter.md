@@ -44,7 +44,14 @@ keyed by (symbol, decided).
 - [ ] No training episode closes after its test fold's first entry; on synthetic episodes where one input decides the
   label, skipped episodes are over 90% losers; on random labels the Sharpe gain stays below the margin.
 
-### Task 4: Command line and records
+### Task 4: Correlation indicator
+**Files:** Create `backtester/meta/correlation.py`; `tests/test_meta_correlation.py`.
+**Produces:** `correlation_report(data: dict, before: Timestamp, threshold: float = 0.7) -> dict` with `matrix, pairs,
+effective_symbols`.
+- [ ] Two identical series give 1 effective symbol and one pair; a mirrored series is a pair; independent series give
+  about N and no pair; changing data after `before` changes nothing.
+
+### Task 5: Command line and records
 **Files:** Create `backtester/meta/run.py`; modify `backtester/cli.py`, `.gitignore`, `docs/error-codes.md`,
 `docs/user-manual.md`; `tests/test_meta_cli.py`.
 **Produces:** `train(strategy, symbols, margin, root) -> dict`; `final(strategy, symbols, root) -> dict`.
