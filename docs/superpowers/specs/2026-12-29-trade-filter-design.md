@@ -62,8 +62,8 @@ Position sizing, a dashboard page, option strategies, using a filter in the forw
 
 ## Limits to report
 - A strategy that trades a few times a month needs about a year before the final test can run.
-- Deleting `filters/` moves the freeze date to today, so old data still cannot become a final test; only the record
-  of earlier attempts is lost.
+- Deleting `filters/` moves the freeze date to today (or to a matching forward test's date) and loses the record of
+  earlier attempts. With a forward test, that would allow the final test again.
 - Thirty trades cannot show a 0.2 Sharpe difference reliably. The final answer is weak evidence, and says so.
 - Strategies whose decisions depend on their own account value are only approximated by the replay.
 - Pooled symbols move together, so 200 pooled episodes carry less information than 200 independent ones.
