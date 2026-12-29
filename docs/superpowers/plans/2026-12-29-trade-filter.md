@@ -14,7 +14,7 @@ through the existing engine. Records are plain files.
 ## Global Constraints
 - Tests first with known answers; `pytest` passes before each commit; no network in tests.
 - No look-ahead: an input uses nothing after its decision bar.
-- Locked span 20%, 5 folds, floor 200 episodes, margin 0.2, fixed random seed 0.
+- Training ends at the freeze date, final test needs 30 newer episodes, 5 folds, floor 200 episodes, margin 0.2, fixed random seed 0.
 - Errors are `BT-FLT-00n`, listed in docs/error-codes.md.
 
 ## Review Focus
@@ -22,7 +22,7 @@ through the existing engine. Records are plain files.
 - An input computed on truncated data equals the same input computed on the full data.
 - A fold whose training labels are all one class takes every trade and says so.
 - A failed or interrupted final test does not use up the one attempt; a completed one does.
-- Changing data after the locked boundary changes nothing that `train` prints.
+- Changing data after the freeze date changes nothing that `train` prints.
 
 ### Task 1: Episodes and inputs
 **Files:** Create `backtester/meta/__init__.py`, `examples.py`; `tests/test_meta_examples.py`.
@@ -54,6 +54,7 @@ effective_symbols`.
 ### Task 5: Command line and records
 **Files:** Create `backtester/meta/run.py`; modify `backtester/cli.py`, `.gitignore`, `docs/error-codes.md`,
 `docs/user-manual.md`; `tests/test_meta_cli.py`.
-**Produces:** `train(strategy, symbols, margin, root) -> dict`; `final(strategy, symbols, root) -> dict`.
-- [ ] Refuses under 200 episodes and option strategies; margin fixed by the first run; trials counted; second final
-  refused; locked-span test from the review focus.
+**Produces:** `train(strategy, symbols, margin, root, now) -> dict`; `final(strategy, symbols, root, now) -> dict`.
+- [ ] Refuses under 200 episodes and option strategies; freeze date and margin fixed by the first run (an earlier
+  forward test's date wins); trials counted; final refused under 30 newer episodes and on a second request; an edited
+  strategy gets a new date; the after-freeze test from the review focus.
