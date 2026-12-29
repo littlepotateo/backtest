@@ -627,6 +627,44 @@ def cmd_forward(args):
             print("No running forward tests.")
 
 
+def _account(label: str, a: dict) -> str:
+    return f"    {label:<11} Sharpe {a['sharpe']:.2f}, return {_pct(a['total_return'])}, worst fall {_pct(a['worst_fall'])}"
+
+
+def _print_comparison(name: str, r: dict) -> None:
+    print(f"  {name}: Sharpe gain {r['gain']:+.2f}, skipped {r['skipped']} trades ({r['skipped_winners']} of them winners)")
+    print(_account("every trade", r["unfiltered"]))
+    print(_account("filtered", r["filtered"]))
+
+
+def cmd_filter(args):
+    from backtester.meta import run
+    common = {"root": paths.ROOT, "now": _now(), "cache_dir": Path(args.cache), "params": _parse_params(args.param),
+              "symbols": _symbol_list(args.symbol)}
+    if args.action == "train":
+        out = run.train(args.strategy, margin=args.margin, **common)
+        print(f"Frozen on {out['frozen_at'][:10]}. {out['episodes']} closed trades before that date.")
+        if out["correlation"]:
+            c = out["correlation"]
+            print(f"  Correlation: {len(c['symbols'])} symbols behave like {c['effective_symbols']:.1f} independent ones "
+                  f"(roughly {out['scaled_episodes']} independent trades).")
+            for a, b, value in c["pairs"]:
+                print(f"    {a} and {b} move together: {value:+.2f}")
+        print("Tested on later trades the model had not seen (this is for choosing, not the final test):")
+        for name, result in out["models"].items():
+            _print_comparison(name, result)
+        verdict = "meets" if out["passed"] else "does not meet"
+        print(f"  Best: {out['best']}, which {verdict} the pass margin of {out['margin']:+.2f} set at the first run.")
+        print(f"  Training runs so far: {out['trials']}. The more you try, the less a good number means.")
+        _print_notes(out["warnings"])
+    else:
+        out = run.final(args.strategy, **common)
+        print(f"Final test on {out['episodes']} trades since {out['frozen_at'][:10]}: "
+              f"{'PASSED' if out['passed'] else 'NOT PASSED'} (margin {out['margin']:+.2f}).")
+        _print_comparison(out["model"], out)
+        _print_notes([n for n in (out["note"], "So few trades are weak evidence either way.") if n])
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):      # a redirected or legacy console (Windows) must not fail on letters like the fi ligature
         try:
@@ -705,6 +743,18 @@ def main(argv=None):
     actions.add_parser("list", help="list forward tests")
     actions.add_parser("stop", help="stop a forward test").add_argument("id")
     fwd.set_defaults(func=cmd_forward)
+
+    flt = sub.add_parser("filter", help="train a model that skips some of a frozen strategy's trades (research only)")
+    actions = flt.add_subparsers(dest="action", required=True)
+    for action, text in (("train", "compare models on history before the freeze date"),
+                         ("final", "test once on trades after the freeze date")):
+        a = actions.add_parser(action, help=text)
+        a.add_argument("strategy", help="path to a strategy .py file")
+        a.add_argument("--symbol", action="append", metavar="SYMBOL", help="pool these symbols, one at a time")
+        a.add_argument("--param", action="append", metavar="NAME=VALUE")
+        if action == "train":
+            a.add_argument("--margin", type=float, help="Sharpe gain needed to pass (first run only, default 0.2)")
+    flt.set_defaults(func=cmd_filter)
 
     s = sub.add_parser("run", help="run a backtest")
     run_options(s)

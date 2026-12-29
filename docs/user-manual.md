@@ -202,6 +202,29 @@ Assumptions the program makes (read `config/costs.toml` and the README):
 
 ---
 
+## Trade filter
+
+A small model learns which of a frozen strategy's trades to skip. It places no orders.
+
+```bash
+pip install -e ".[model]"
+```
+
+```bash
+bt filter train strategies/examples/sma_cross.py --symbol SPY --symbol QQQ --symbol IWM
+```
+
+```bash
+bt filter final strategies/examples/sma_cross.py --symbol SPY --symbol QQQ --symbol IWM
+```
+
+- The first `train` freezes the strategy. Training only sees trades closed before that date; `final` only tests trades
+  after it, needs 30 of them, and runs once. Editing the strategy starts a new date.
+- It needs 200 closed trades to train. With several symbols it reports how correlated they are and how many
+  independent ones they amount to.
+- `train` results are for choosing a model. Only `final` uses data the strategy could not have seen.
+- The label is only profit or loss, so a filter can hurt a strategy that lives on a few large wins.
+
 ## 7. The dashboard
 
 Start it with `bt serve` (or the launcher). Pages:
