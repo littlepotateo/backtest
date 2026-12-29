@@ -12,3 +12,4 @@ data/external/
 strategies/*/*.trials.jsonl
 data/strategy_descriptions.json
 /forward/
+/filters/

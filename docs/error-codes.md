@@ -112,3 +112,14 @@ A run that finishes and is saved is not an error, even when the strategy lost mo
 | BT-FWD-003 | Option strategies are not covered. | Nothing to do yet; option prices here are modelled. |
 | BT-FWD-004 | No forward test with that name. | `bt forward list` shows the names. |
 | BT-FWD-005 | A check of this test is already running. | Wait a few minutes and check again. |
+
+## Trade filter (`BT-FLT`)
+
+| Code | Meaning | What to do |
+|---|---|---|
+| BT-FLT-001 | Fewer than 200 closed trades before the freeze date, or no bars before it. | Use a longer history or pool more symbols. |
+| BT-FLT-002 | Option strategies are not covered. | Nothing to do yet. |
+| BT-FLT-003 | No filter has been trained for this strategy, these settings and symbols. | Run `bt filter train` first. An edited strategy needs training again. |
+| BT-FLT-004 | The final test already ran; it runs once. | Read `final.json` in the filter's folder. |
+| BT-FLT-005 | Fewer than 30 trades have closed since the freeze date. | Download newer prices later and try again. |
+| BT-FLT-006 | scikit-learn is not installed. | `pip install -e ".[model]"`. |
