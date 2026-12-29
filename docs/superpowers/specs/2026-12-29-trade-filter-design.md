@@ -1,0 +1,52 @@
+# Trade filter: a model that decides take or skip
+
+Design approved in conversation by the account holder on 2026-12-29, including a locked-away final test.
+This document is for review before building.
+
+## Intent
+A frozen strategy still chooses when and which way. A small model learns, from the strategy's own past trades, which
+entries to skip. Research only: no broker, no orders.
+
+## Definitions
+- **Example (episode):** one position from flat to flat, or to a reversal, in one symbol. An episode still open at the
+  end of the data is dropped.
+- **Label:** 1 if the episode's closed trades sum to a profit after costs, else 0. Size of profit is ignored.
+- **Inputs,** from bars up to and including the decision bar: side; 1-bar and 20-bar return; 20-bar volatility;
+  distance from the 50-bar average in standard deviations; volume over its 20-bar average; weekday; share of the session
+  elapsed (intraday only). An entry without enough history for them is always taken.
+
+## How the filtered account is run
+The strategy is run once unfiltered. The filtered run replays its intended position weights, holding zero for skipped
+episodes, through the same engine and costs. The strategy therefore never sees that a trade was skipped, so it cannot
+simply re-enter on the next bar. Taking every trade must reproduce the unfiltered run exactly.
+
+## Data split
+- The last 20% of the calendar span is **locked**. Training and model choice never read an episode that touches it.
+- The rest is tested forward in 5 folds: train on episodes that closed before the test fold's first entry, predict the
+  fold. An entry is taken when the predicted probability is at least the training win rate.
+
+## Rules
+- Fewer than **200** development episodes: refuse. A floor chosen here, not proof that 200 is enough.
+- **Models:** logistic regression and a random forest, with fixed settings written in the code.
+- **Pass margin,** fixed at the first training of a strategy and never edited: filtered minus unfiltered Sharpe over the
+  tested folds of at least **0.2** (`--margin` sets another on the first run only).
+- **Every training run is logged** and the count is shown.
+- **Final test:** once per strategy name, bar size and symbol set. It runs the chosen model on the locked span and
+  records the answer. A second request is refused, including after the strategy or inputs change.
+- Several symbols (`--symbol`, repeated) are run one at a time, their episodes pooled, and the accounts averaged with
+  equal weight.
+
+## Where
+`backtester/meta/`; records in `filters/<key>/` (git-ignored): `registration.json`, `trials.jsonl`, `final.json`.
+Commands: `bt filter train <strategy.py>`, `bt filter final <strategy.py>`. scikit-learn moves to an optional extra
+named `model`.
+
+## Non-goals
+Position sizing, a dashboard page, option strategies, using a filter in the forward test, automatic retraining.
+
+## Limits to report
+- The locked span is untouched by the model, not by the strategy: the strategy may have been built using it.
+- Deleting `filters/` removes the once-only guard. It is a discipline, not a lock.
+- Strategies whose decisions depend on their own account value are only approximated by the replay.
+- Pooled symbols move together, so 200 pooled episodes carry less information than 200 independent ones.
+- The command warns, and does not refuse, when the strategy has no validated result that passed.

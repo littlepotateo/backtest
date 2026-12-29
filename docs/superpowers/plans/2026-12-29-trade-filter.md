@@ -1,0 +1,52 @@
+# Trade Filter Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans.
+
+**Goal:** `bt filter train|final`, a take-or-skip model on a frozen strategy's trades.
+
+**Architecture:** `backtester/meta/` builds episodes from a `RunResult`, fits in time order, and replays weights
+through the existing engine. Records are plain files.
+
+**Tech Stack:** pandas, the native engine, scikit-learn (optional extra `model`).
+
+**Spec:** docs/superpowers/specs/2026-12-29-trade-filter-design.md
+
+## Global Constraints
+- Tests first with known answers; `pytest` passes before each commit; no network in tests.
+- No look-ahead: an input uses nothing after its decision bar.
+- Locked span 20%, 5 folds, floor 200 episodes, margin 0.2, fixed random seed 0.
+- Errors are `BT-FLT-00n`, listed in docs/error-codes.md.
+
+## Review Focus
+- A reversal (long straight to short) is two episodes.
+- An input computed on truncated data equals the same input computed on the full data.
+- A fold whose training labels are all one class takes every trade and says so.
+- A failed or interrupted final test does not use up the one attempt; a completed one does.
+- Changing data after the locked boundary changes nothing that `train` prints.
+
+### Task 1: Episodes and inputs
+**Files:** Create `backtester/meta/__init__.py`, `examples.py`; `tests/test_meta_examples.py`.
+**Produces:** `episodes(result: RunResult, data: dict) -> DataFrame` (`symbol, side, decided, entry, exit, pnl, label`);
+`features(bars: DataFrame, decided: Timestamp, side: int, interval: str) -> dict | None`.
+- [ ] Hand-made fills give known episodes, labels and a reversal; truncation test; short history returns None.
+
+### Task 2: Replay
+**Files:** Create `backtester/meta/replay.py`; `tests/test_meta_replay.py`.
+**Produces:** `replay(runner: Runner, base: RunResult, skip: set[tuple[str, Timestamp]]) -> RunResult`, `skip`
+keyed by (symbol, decided).
+- [ ] Skipping nothing reproduces equity and fills exactly; skipping one episode leaves no position during it and no
+  later re-entry until the next episode.
+
+### Task 3: Fit and judge
+**Files:** Create `backtester/meta/model.py`; modify `pyproject.toml`; `tests/test_meta_model.py`.
+**Produces:** `folds(eps: DataFrame, n: int = 5) -> list[tuple[ndarray, ndarray]]`;
+`evaluate(eps, model_name: str) -> (skip: set, per_fold: list[dict])`.
+- [ ] No training episode closes after its test fold's first entry; on synthetic episodes where one input decides the
+  label, skipped episodes are over 90% losers; on random labels the Sharpe gain stays below the margin.
+
+### Task 4: Command line and records
+**Files:** Create `backtester/meta/run.py`; modify `backtester/cli.py`, `.gitignore`, `docs/error-codes.md`,
+`docs/user-manual.md`; `tests/test_meta_cli.py`.
+**Produces:** `train(strategy, symbols, margin, root) -> dict`; `final(strategy, symbols, root) -> dict`.
+- [ ] Refuses under 200 episodes and option strategies; margin fixed by the first run; trials counted; second final
+  refused; locked-span test from the review focus.
