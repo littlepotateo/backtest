@@ -11,6 +11,7 @@
 <div class="card"><label><input type="checkbox" id="log-scale" data-redraw> Log scale</label>
   <div id="compare" class="chart" role="img" aria-label="Growth of 1 for the two runs"></div>
   <p class="legend-note">Both runs start at 1 on their own first day; periods may differ.</p></div>
+{% if shapes %}{% include "radar.html" %}{% endif %}
 <div class="card scroll"><table>
   <thead><tr><th></th><th>A: {{ ra.meta.strategy }}</th><th>B: {{ rb.meta.strategy }}</th></tr></thead><tbody>
   {% for label, key, fmt in [('Period','',''),('Total return','total_return','p'),('Annual return','cagr','p'),('Volatility','volatility','p'),('Sharpe','sharpe','n'),('Max drawdown','max_drawdown','p'),('Trades','trades','i')] %}

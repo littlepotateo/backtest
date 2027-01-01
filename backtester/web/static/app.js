@@ -163,6 +163,26 @@ function drawForward(t) {
   Plotly.react('forward-chart', [line(c.y, d.name, t.s1), line(c.expected, 'Backtest average pace', t.s2)],
     layout(t, { xaxis: { type: 'date', gridcolor: t.grid }, yaxis: { gridcolor: t.grid, ticksuffix: 'x', title: { text: 'Growth of 1' } } }), CFG);
 }
+function drawRadar(t) {
+  const el = $('radar'); if (!el) return;
+  const shapes = DATA().radar; if (!shapes) return;
+  const narrow = el.clientWidth < 520;
+  const short = { predictive: 'Skill', temporal: 'Stable', perturbation: 'Noise', parameters: 'Settings', independence: 'Differs' };
+  const labels = shapes[0].axes.map((a) => narrow ? short[a.key] : a.label);   // the table below carries the full names
+  const ring = (v) => v.concat(v[0]);
+  const traces = shapes.map((s, i) => {
+    const color = i ? t.s2 : t.s1;
+    // a point that was not measured is left out of the outline rather than drawn at zero
+    const keep = s.axes.map((a, k) => [a.score, labels[k]]).filter((p) => p[0] != null);
+    return { type: 'scatterpolar', r: ring(keep.map((p) => p[0])), theta: ring(keep.map((p) => p[1])), name: s.name,
+      mode: 'lines+markers', fill: 'toself', fillcolor: rgba(color, 0.15), line: { color, width: 2 }, hovertemplate: '%{theta}: %{r:.0%}' };
+  });
+  traces.unshift({ type: 'scatterpolar', r: ring(shapes[0].axes.map((a) => a.line)), theta: ring(labels), name: 'Line to reach',
+    mode: 'lines', line: { color: t.muted, width: 1.5, dash: 'dash' }, hoverinfo: 'skip' });
+  Plotly.react('radar', traces, layout(t, { hovermode: 'closest', margin: { l: narrow ? 60 : 90, r: narrow ? 60 : 90, t: 30, b: 60 },
+    polar: { bgcolor: 'rgba(0,0,0,0)', angularaxis: { rotation: 90, direction: 'clockwise', gridcolor: t.grid, linecolor: t.grid, categoryorder: 'array', categoryarray: labels },
+      radialaxis: { range: [0, 1], tickformat: '.0%', gridcolor: t.grid, linecolor: t.grid, angle: 54, tickangle: 0, tickfont: { size: 10 } } } }), CFG);
+}
 async function drawSurface(t) {
   const sel = $('surf-kind'); if (!sel) return;
   const [kind, what] = sel.value.split(':');
@@ -189,6 +209,7 @@ function draw() {
     drawEquity(d, t); drawDrawdown(d, t); linkZoom('equity', 'drawdown'); drawWalkforward(d, t); drawFan(d, t); drawKelly(d, t); drawCosts(d, t); drawPricing(d, t);
   }
   drawCompare(t);
+  drawRadar(t);
   drawForward(t);
   drawSurface(t);
 }

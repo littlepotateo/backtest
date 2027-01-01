@@ -137,6 +137,7 @@
 
 <div class="panel" id="tab-robustness" data-panel="robustness">
 {% if v %}
+{% if shape %}{% set shapes = charts.radar %}{% include "radar.html" %}{% endif %}
 <h2 id="tests-h">Does it hold up?</h2>
 <p class="muted small">Each test tries to break the result. {{ term("walk_forward", "Walk-forward") }}, {{ term("monte_carlo", "Monte Carlo") }} and {{ term("kelly", "Kelly sizing") }} are explained when you hover over them.</p>
 {% if v.walkforward %}
