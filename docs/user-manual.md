@@ -225,6 +225,23 @@ bt filter final strategies/examples/sma_cross.py --symbol SPY --symbol QQQ --sym
 - `train` results are for choosing a model. Only `final` uses data the strategy could not have seen.
 - The label is only profit or loss, so a filter can hurt a strategy that lives on a few large wins.
 
+## Five-point robustness diagram
+
+On a validated result's Robustness tab, and on Compare for two results. Further out is better; the dashed line is what
+each point should reach. The idea follows AlphaEval (KDD 2026), which scores sets of stock-ranking signals; these five
+and their lines are our own adaptation for a single strategy.
+
+| Point | Measure | Line |
+|---|---|---|
+| Skill beyond luck | probability the true Sharpe ratio is above zero | 95% |
+| Stable over time | share of walk-forward windows that made money | 60% |
+| Survives price noise | how closely positions match over 20 re-runs with noise of a tenth of a typical bar move | 80% |
+| Not a lucky setting | neighbouring settings' score as a share of the best | 50% |
+| Differs from the market | 1 minus the correlation of daily returns with the benchmark | 30% |
+
+"Not measured" points are left out, not scored zero. Results validated before this diagram need validating again for the
+price-noise point. It is not a verdict.
+
 ## 7. The dashboard
 
 Start it with `bt serve` (or the launcher). Pages:

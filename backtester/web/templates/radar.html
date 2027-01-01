@@ -1,0 +1,10 @@
+<div class="card"><h3>Five-point robustness</h3>
+  <p class="muted small">Further out is better. The dashed line is what each point should reach. Not a verdict: read it with the trust checks.</p>
+  <div id="radar" class="chart" role="img" aria-label="Five robustness measures as a radar diagram"></div>
+  {% for s in shapes %}<p><strong>{{ s.name }}:</strong> {{ s.met }} of {{ s.measured }} measured points reach their line. {{ s.summary }}</p>{% endfor %}
+  <div class="scroll"><table>
+    <thead><tr><th>Point</th><th>What it measures</th><th class="n">Line</th>{% for s in shapes %}<th class="n">{{ s.name }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for a in shapes[0].axes %}{% set i = loop.index0 %}<tr><td>{{ a.label }}</td><td>{{ a.help }}</td><td class="n">{{ a.line|pct(0) }}</td>
+      {% for s in shapes %}<td class="n">{% if s.axes[i].score is none %}not measured{% else %}{{ s.axes[i].score|pct(0) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+</div>

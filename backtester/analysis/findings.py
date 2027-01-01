@@ -13,14 +13,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from backtester.analysis import checks, coststress, kelly, montecarlo, overfitting, regimes
+from backtester.analysis import checks, coststress, kelly, montecarlo, overfitting, perturbation, regimes
 from backtester.analysis.metrics import TRADING_DAYS, compute_metrics
 from backtester.analysis.optimize import daily_returns, grid_search, params_key, sharpe, trial_count
 from backtester.analysis.walkforward import in_out_of_sample, sensitivity, walk_forward
 from backtester.engine.backend import Runner
 
 CHEAP_TESTS = ["checks", "optimize", "walkforward", "sensitivity", "montecarlo", "kelly",
-               "overfitting", "regimes", "costs"]
+               "overfitting", "regimes", "costs", "perturbation"]
 ALL_TESTS = CHEAP_TESTS + ["synthetic"]
 
 
@@ -95,6 +95,8 @@ def validate(runner: Runner, params: dict | None = None, tests: list[str] | None
 
     if "montecarlo" in tests:
         out["montecarlo"] = montecarlo.monte_carlo(base, n_paths, seed)
+    if "perturbation" in tests and not cls.options_on:      # option prices are modelled; noise there means little
+        out["perturbation"] = perturbation.perturbation_test(runner, params, seed=seed)
     if "synthetic" in tests:
         try:
             out["synthetic"] = montecarlo.synthetic_reruns(runner, params, synthetic_paths, seed)

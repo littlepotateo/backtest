@@ -253,3 +253,11 @@ def test_skipped_tests_are_not_listed_as_notes_about_the_data(client, project):
     v["flags"].append({"severity": "info", "test": "walk-forward", "message": "Skipped (too short).", "kind": "note"})
     path.write_text(json.dumps(v))
     assert "Notes about the data" not in client.get("/run/20260101-000001-Trend").text
+
+
+def test_result_and_compare_pages_show_the_robustness_diagram(client):
+    run_id = "20260101-000001-Trend"
+    page = client.get(f"/run/{run_id}").text
+    assert 'id="radar"' in page and "Five-point robustness" in page and "Not a verdict" in page
+    assert 'id="radar"' in client.get(f"/compare?a={run_id}&b={run_id}").text
+    assert 'id="radar"' not in client.get("/run/20260101-000002-ShortCall").text          # never validated

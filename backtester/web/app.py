@@ -28,6 +28,7 @@ from backtester.web import strategies as S
 from backtester.web import forward
 from backtester.web.checks import verdict_state
 from backtester.web.glossary import GLOSSARY
+from backtester.web.radar import radar
 from backtester.web.jobs import BadRequest, Jobs
 from backtester.web.tasks import Tasks
 
@@ -168,7 +169,10 @@ def create_app(root: str | Path | None = None) -> FastAPI:
                 draft_state = {"job": dv["job"], "status": "not found", "run_id": None}
         state = verdict_state(r["validation"])
         can_forward = strategy_ok and state["state"] in ("passed", "caution") and not r["meta"].get("options")
-        return page(request, "run.html", can_forward=can_forward, r=r, v=v, charts=charts, option_dates=option_dates,
+        shape = radar(r["validation"], r["equity"], r["bench"])
+        if shape:
+            charts["radar"] = [{"name": r["meta"].get("strategy"), **shape}]
+        return page(request, "run.html", shape=shape, can_forward=can_forward, r=r, v=v, charts=charts, option_dates=option_dates,
                     trades=trades.to_dict(orient="records"), state=state,
                     can_improve=bool(r["validation"]) and strategy_ok, draft_state=draft_state)
 
@@ -202,7 +206,14 @@ def create_app(root: str | Path | None = None) -> FastAPI:
                             **D.series_json(ra["equity"] / ra["initial"])},
                       "b": {"name": f"{rb['meta']['strategy']} ({b[:15]})", "short": rb["meta"]["strategy"],
                             **D.series_json(rb["equity"] / rb["initial"])}}
-        return page(request, "compare.html", listing=listing, a=a, b=b, ra=ra, rb=rb, charts=charts)
+        shapes = []
+        for name, x in (("A: ", ra), ("B: ", rb)):
+            shape = radar(x["validation"], x["equity"], x["bench"]) if x else None
+            if shape:
+                shapes.append({"name": name + x["meta"]["strategy"], **shape})
+        if charts and shapes:
+            charts["radar"] = shapes
+        return page(request, "compare.html", shapes=shapes, listing=listing, a=a, b=b, ra=ra, rb=rb, charts=charts)
 
     def library_context() -> dict:
         lib = Library(lib_dir)
