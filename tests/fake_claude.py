@@ -58,4 +58,12 @@ if "TOPIC:" in prompt:
 if "Analyse this paper" in prompt:
     emit(type="assistant", message={"content": [{"type": "tool_use", "name": "Read", "input": {"file_path": "x"}}]})
     reply(json.dumps(ANALYSIS))
+if "Research these open choices" in prompt:
+    emit(type="assistant", message={"content": [{"type": "tool_use", "name": "WebSearch", "input": {"query": "cash rate"}}]})
+    both = [{"number": 1, "recommendation": "Use the 3-month bill", "why": "usual proxy", "alternatives": ["zero"], "confidence": "high",
+             "source": "research", "links": ["https://example.org/a", "javascript:alert(1)"]},
+            {"number": 2, "recommendation": "Month end", "why": "w", "alternatives": [], "confidence": "sure", "source": "research", "links": []},
+            {"number": 9, "recommendation": "not asked"}]
+    reply(json.dumps({"summary": "Two choices.", "answers": both, "parameters": [
+        {"name": "lookback", "value": 10, "test": [8, 10, 12, "x"], "source": "practice", "number": 2}, {"name": "bad name!", "value": 1}]}))
 reply("{}")
