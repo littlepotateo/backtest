@@ -225,6 +225,13 @@ class Library:
                               + [f"- {a['assumption']}: {a['recommendation']} [{a['source']}] {' '.join(a['links'])}" for a in answers]
                               + [f"- {x['name']} = {x['value']}, test {x['test']} [{x['source']}]" for x in parameters]) + "\n")
 
+    @_locked
+    def set_pipeline(self, pid: str, state: dict) -> None:
+        data = self._read()
+        self.get(pid)
+        data["papers"][pid]["pipeline"] = state
+        self._write(data)
+
     def get(self, pid: str) -> dict:
         papers = self._read()["papers"]
         if pid not in papers:

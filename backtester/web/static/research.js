@@ -153,6 +153,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const id = card.dataset.id;
     if (e.target.classList.contains('analyse-paper')) {
       startAnalysis(id, card.querySelector('h3').textContent);
+    } else if (e.target.classList.contains('run-pipeline')) {
+      try { const { task_id } = await API.post(`/api/papers/${id}/pipeline`); followClaude(task_id, `Pipeline: ${card.querySelector('h3').textContent}`); }
+      catch (err) { toast(err.message, 'bad', 0); }
     } else if (e.target.classList.contains('research-assumptions')) {
       const box = e.target.closest('.assumptions');
       const items = [...box.querySelectorAll('input:checked')].map((c) => Number(c.value));

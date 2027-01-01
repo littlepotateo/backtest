@@ -52,7 +52,7 @@ def project(tmp_path, monkeypatch):
 def fake_claude(monkeypatch, reply, seen=None):
     def run(prompt, *, allowed_tools, cwd, log=None, **k):
         if seen is not None:
-            seen.update(prompt=prompt, allowed_tools=allowed_tools)
+            seen.setdefault("calls", []).append((prompt, allowed_tools))
         return {"text": json.dumps(reply), "denied": []}
     monkeypatch.setattr(claude_jobs, "run_claude", run)
 
@@ -76,9 +76,11 @@ def test_a_proposal_is_saved_beside_the_run_and_the_draft_is_not_run(project, mo
     meta = json.loads((project / "strategies" / "pending" / "sma_cross_v2.meta.json").read_text())
     assert meta["improves"] == RUN and meta["status"] == "pending"
     assert (project / "strategies" / "examples" / "sma_cross.py").read_bytes() == original       # original untouched
-    assert seen["allowed_tools"] == [f"Read(./runs/{RUN}/{f})" for f in ("metrics.json", "validation.json", "explanation.md", "meta.json")] \
-        + ["Read(./strategies/examples/sma_cross.py)"]
-    assert "Never justify a change by the in-sample return" in seen["prompt"]
+    (diagnose, sees_results), (write, sees_code) = seen["calls"]            # backtesting diagnoses, coding writes
+    assert "backtesting specialist" in diagnose and "coding specialist" in write
+    assert sees_results == [f"Read(./runs/{RUN}/{f})" for f in ("metrics.json", "validation.json", "explanation.md", "meta.json")]
+    assert sees_code == ["Read(./strategies/examples/sma_cross.py)"] and "Too few trades to judge" in write
+    assert "Never justify a change by the in-sample return" in diagnose
 
 
 def test_no_change_is_saved_as_no_change_without_a_draft(project, monkeypatch):

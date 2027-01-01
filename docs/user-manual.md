@@ -127,6 +127,12 @@ and `strategies/regime_optimal/`; each has a `spec.md` that lists its assumption
 The **Strategies** page (top menu) lists every strategy you can backtest.
 
 - **Add a strategy:** choose a Python (`.py`) file that defines one class inheriting from `Strategy`, with `universe` and `interval` set. Tick the trust box: the file runs on this computer with your permissions. The file is checked for structure and run once on its own data before it is added (no data is downloaded for you; if the data is missing, the file is still added and the page says it was checked for structure only). Your strategies go into `strategies/user/`.
+- **Run the whole pipeline:** on a paper with text or an abstract. A hub (ordinary program code) hands each step to one of
+  three separate Claude specialists: **research** (reads and searches), **coding** (writes the strategy), **backtesting**
+  (reads results). Each is given only its own kind of work and none can run commands, write files or start helpers. It
+  stops for you to read and approve the code on the Strategies page; the program then backtests it and the backtesting
+  specialist reports on the card. Reload the Research page to see later steps. **Improve with Claude** uses the
+  backtesting and coding specialists the same way.
 - **Research the assumptions:** an analysed paper lists the choices a replicator must make. Tick the ones to research,
   optionally add a question, and press **Research these with Claude**. Claude reads the saved paper, searches Consensus and
   the web (it cannot see any backtest result), and recommends a choice for each, with its source (this paper, other

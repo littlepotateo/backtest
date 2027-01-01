@@ -34,6 +34,7 @@ _procs: set[subprocess.Popen] = set()
 _lock = threading.Lock()
 _slots = threading.Semaphore(2)               # at most two Claude jobs at a time
 DEFAULT_TIMEOUT = 600                         # seconds
+NEVER = ["Agent", "Task", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch"]      # no job may use these
 
 
 def _stop_all() -> None:
@@ -130,7 +131,7 @@ def run_claude(prompt: str, *, allowed_tools: list[str], cwd: Path, log: Callabl
     if not exe:
         raise ClaudeError("Claude Code was not found on this computer. " + INSTALL_HELP, "BT-CLAUDE-001")
     cmd = [exe, "-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--permission-mode", "dontAsk",
-           "--max-turns", str(max_turns), "--allowedTools", *allowed_tools]
+           "--max-turns", str(max_turns), "--disallowedTools", *NEVER, "--allowedTools", *allowed_tools]
     with _slots:
         log("Starting Claude Code (this can take a minute or two)…")
         try:
