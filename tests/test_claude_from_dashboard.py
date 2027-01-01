@@ -1,6 +1,7 @@
 """The dashboard runs Claude Code itself (`claude -p`): paper analysis after upload, and Consensus search, with no pull request or paste step."""
 
 import json
+import re
 import stat
 import sys
 import time
@@ -318,3 +319,19 @@ def test_after_approval_the_program_backtests_and_the_backtesting_specialist_rep
     assert state["report"]["weaknesses"][0]["issue"] == "Few trades"
     assert "backtesting specialist" in calls(project)[-1]["prompt_head"]
     assert "Few trades" in client.get("/research").text
+
+
+def test_the_drafting_instructions_use_the_context_as_it_really_is():
+    from backtester.engine.strategy import Context
+    from backtester.research.claude_jobs import draft_prompt
+    prompt = draft_prompt({"title": "t"}, None, {})
+    named = re.findall(r"ctx\.(\w+)(\()?", prompt)
+    assert {"now", "closes", "cash", "equity"} <= {n for n, _ in named}
+    for name, called in named:
+        assert bool(called) != isinstance(getattr(Context, name), property), f"ctx.{name} is shown the wrong way"
+
+
+def test_parameters_are_kept_few():
+    from backtester.research.claude_jobs import draft_prompt, research_prompt
+    assert "at most two" in draft_prompt({"title": "t"}, None, {})
+    assert "not trading costs or position size" in research_prompt({"title": "t"}, None, ["a"], "")
