@@ -172,3 +172,55 @@ def test_invalid_request_text_is_refused_before_anything_runs(client, fake, proj
 def test_page_has_the_controls(client):
     html = client.get("/research").text
     assert "auto-analyse" in html and "claude-activity" in html and "claude-status" in html
+
+
+def analysed_paper(client, project):
+    from backtester.research.library import Library
+    lib = Library(project / "research" / "library")
+    pid = lib.add("Timing", abstract="A moving-average rule.")
+    lib.set_analysis(pid, {"summary": "s", "assumptions_needed": ["Which cash rate to use", "Which day to rebalance"]},
+                     from_full_text=False)
+    return lib, pid
+
+
+def test_assumptions_are_researched_and_saved_with_checked_sources(client, fake, project):
+    lib, pid = analysed_paper(client, project)
+    r = client.post(f"/api/papers/{pid}/research", json={"items": [0, 1], "question": "what suits SPY?"})
+    assert wait(client, r.json()["task_id"])["status"] == "done"
+    res = lib.get(pid)["research"]
+    assert [a["assumption"] for a in res["answers"]] == ["Which cash rate to use", "Which day to rebalance"]
+    first, second = res["answers"]
+    assert first["source"] == "research" and first["links"] == ["https://example.org/a"]
+    assert second["source"] == "judgement" and second["links"] == []       # claimed research, but no usable link
+    assert res["parameters"] == [{"name": "lookback", "value": 10, "test": [8, 10, 12], "source": "practice",
+                                  "for": "Which day to rebalance"}]
+    args = calls(project)[-1]["args"]
+    allowed = args[args.index("--allowedTools") + 1:]
+    assert "WebSearch" in allowed and "mcp__Consensus" in allowed
+    assert not any(t in ("WebFetch", "Bash", "Write", "Read") for t in allowed)
+    page = client.get("/research").text
+    assert "Research these with Claude" in page and "Recommended parameters" in page and "https://example.org/a" in page
+
+
+def test_researching_one_again_keeps_the_other_and_reanalysis_discards_all(client, fake, project):
+    lib, pid = analysed_paper(client, project)
+    for items in ([0, 1], [0]):
+        wait(client, client.post(f"/api/papers/{pid}/research", json={"items": items}).json()["task_id"])
+    assert len(lib.get(pid)["research"]["answers"]) == 2 and len(lib.get(pid)["research"]["parameters"]) == 1
+    lib.set_analysis(pid, {"summary": "new"}, from_full_text=False)
+    assert "research" not in lib.get(pid)
+
+
+@pytest.mark.parametrize("items", [[], [7], ["0"], None])
+def test_research_needs_a_real_assumption_chosen(client, fake, project, items):
+    lib, pid = analysed_paper(client, project)
+    assert client.post(f"/api/papers/{pid}/research", json={"items": items}).status_code == 400
+
+
+def test_a_draft_is_told_the_researched_choices(client, fake, project):
+    from backtester.research.claude_jobs import draft_prompt
+    lib, pid = analysed_paper(client, project)
+    wait(client, client.post(f"/api/papers/{pid}/research", json={"items": [0, 1]}).json()["task_id"])
+    p = lib.get(pid)
+    prompt = draft_prompt(p, None, p["analysis"])
+    assert "Use the 3-month bill" in prompt and "lookback = 10" in prompt and "[8, 10, 12]" in prompt

@@ -201,3 +201,10 @@ th, td { padding: 5px 10px; }
 
 .fwd-start { display: inline-flex; gap: 6px; align-items: center; }
 .fwd-start input { width: 5.5em; }
+
+/* Research card: assumptions to research, and Claude's answers */
+.assumptions label { display: block; margin: 4px 0; }
+.assumptions input[type=text] { width: 100%; max-width: 520px; margin-bottom: 8px; }
+.assumptions button { display: block; }
+.answer { border-left: 3px solid var(--border); padding-left: 10px; margin: 10px 0; overflow-wrap: anywhere; }
+.answer p { margin: 2px 0; }

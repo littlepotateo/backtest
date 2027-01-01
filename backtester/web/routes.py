@@ -359,6 +359,26 @@ def register(app: FastAPI, ctx) -> None:
         run = lambda log: claude_jobs.analyse_job(ctx.lib_dir, ctx.root, pid, log)
         return {"task_id": tasks.submit(f"Claude analyses: {title[:60]}", run)}
 
+    @app.post("/api/papers/{pid}/research")
+    async def paper_research(pid: str, request: Request):
+        """Claude researches the ticked assumptions (paper, Consensus, web search) and recommends choices and parameters."""
+        if not PAPER_ID.match(pid):
+            return fail("No such paper.", 404)
+        try:
+            paper = Library(ctx.lib_dir).get(pid)
+        except KeyError:
+            return fail("No such paper.", 404)
+        b = await body(request)
+        items = b.get("items")
+        known = len((paper.get("analysis") or {}).get("assumptions_needed") or [])
+        if not (isinstance(items, list) and items and all(type(i) is int and 0 <= i < known for i in items)):
+            return fail("Tick at least one assumption to research.", 400)
+        if not claude_code.find_claude():
+            raise claude_code.ClaudeError("Claude Code was not found on this computer. " + claude_code.INSTALL_HELP, "BT-CLAUDE-001")
+        question = str(b.get("question", ""))[:600]
+        run = lambda log: claude_jobs.research_job(ctx.lib_dir, ctx.root, pid, items, question, log)
+        return {"task_id": tasks.submit(f"Claude researches assumptions: {paper['title'][:60]}", run)}
+
     @app.post("/api/strategies/describe")
     async def strategy_describe(request: Request):
         """Claude describes a strategy file (optionally against a paper). The description is saved, not the code."""

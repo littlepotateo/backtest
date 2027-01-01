@@ -26,9 +26,30 @@
     <p class="small">{% if a.strategy_family %}<span class="chip">{{ a.strategy_family }}</span> {% endif %}{% if a.replication_difficulty %}<span class="chip">replication: {{ a.replication_difficulty }}</span> {% endif %}
       {% if a.universe %}<span class="chip">universe: {{ a.universe }}</span> {% endif %}{% if a.data_frequency %}<span class="chip">{{ a.data_frequency }}</span> {% endif %}
       {% if a.period_tested %}<span class="chip">period: {{ a.period_tested }}</span>{% endif %}</p>
-    {% for title, items in (("Rules as stated", a.rules), ("Assumptions a replicator must make", a.assumptions_needed), ("Not in the text", a.missing_information)) %}
+    {% for title, items in (("Rules as stated", a.rules), ("Not in the text", a.missing_information)) %}
       {% if items %}<p class="small"><strong>{{ title }}</strong></p><ul class="small">{% for x in items %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
     {% endfor %}
+    {% if a.assumptions_needed %}<p class="small"><strong>Assumptions a replicator must make</strong></p>
+    <div class="assumptions">
+      {% for x in a.assumptions_needed %}<label class="small"><input type="checkbox" value="{{ loop.index0 }}" checked> {{ x }}</label>{% endfor %}
+      <label class="f" for="q-{{ p.id }}">Anything else to ask (optional)</label>
+      <input type="text" id="q-{{ p.id }}" class="research-question" maxlength="600" placeholder="e.g. what lookback suits SPY?">
+      <button type="button" class="research-assumptions">Research these with Claude</button>
+    </div>{% endif %}
+    {% if p.research %}{% set res = p.research %}{% set names = {'paper': 'this paper', 'research': 'other research', 'practice': 'common practice', 'judgement': "Claude's judgement"} %}
+    <p class="small"><strong>Claude's recommendations</strong> ({{ res.date }}). {{ res.summary }}</p>
+    <p class="muted small">Claude reads search summaries, not the linked pages. Open a link before relying on it.</p>
+    {% for r in res.answers %}<div class="answer small">
+      <p class="muted">{{ r.assumption }}</p>
+      <p><strong>{{ r.recommendation }}</strong> <span class="chip">{{ names[r.source] }}</span> <span class="chip">confidence: {{ r.confidence }}</span></p>
+      <p>{{ r.why }}{% if r.alternatives %} <span class="muted">Also reasonable: {{ r.alternatives|join('; ') }}.</span>{% endif %}</p>
+      {% for u in r.links %}<p><a href="{{ u }}" target="_blank" rel="noopener noreferrer">{{ u }}</a></p>{% endfor %}
+    </div>{% endfor %}
+    {% if res.parameters %}<p class="small"><strong>Recommended parameters</strong></p>
+    <div class="scroll"><table class="small"><thead><tr><th>Parameter</th><th class="n">Value</th><th>Values to test</th><th>Source</th></tr></thead>
+      <tbody>{% for x in res.parameters %}<tr><td><code>{{ x.name }}</code></td><td class="n">{{ x.value }}</td><td>{{ x.test|join(', ') }}</td><td>{{ names[x.source] }}</td></tr>{% endfor %}</tbody></table></div>
+    <p class="muted small">Chosen from evidence and convention, not from a backtest. "Draft a strategy" uses them.</p>{% endif %}
+    {% endif %}
     {% if a.can_backtest_here %}<p class="small"><strong>Can it be tested here?</strong> {{ a.can_backtest_here }}</p>{% endif %}
     {% if a.suggested_strategy_description %}<p class="small"><strong>To backtest it, describe it to Claude like this:</strong> {{ a.suggested_strategy_description }}</p>{% endif %}
   </details>{% endif %}

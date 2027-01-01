@@ -189,6 +189,7 @@ class Library:
         data = self._read()
         self.get(pid)
         entry = data["papers"][pid]
+        entry.pop("research", None)                  # the assumptions may differ now
         entry["analysis"] = {**analysis, "analysed": date.today().isoformat(), "from_full_text": from_full_text}
         if not entry.get("claims") and analysis.get("claimed_results"):
             entry["claims"] = list(analysis["claimed_results"])
@@ -203,6 +204,26 @@ class Library:
         with notes.open("a", encoding="utf-8") as f:
             f.write("\n".join(lines))
         return entry
+
+    @_locked
+    def set_research(self, pid: str, summary: str, answers: list[dict], parameters: list[dict]) -> None:
+        """Save researched answers to a paper's assumptions; answers to assumptions not asked this time are kept."""
+        data = self._read()
+        self.get(pid)
+        entry = data["papers"][pid]
+        old = entry.get("research") or {}
+        asked = {a["assumption"] for a in answers}
+        names = {x["name"] for x in parameters}
+        merged = {a["assumption"]: a for a in [*old.get("answers", []), *answers]}
+        order = (entry.get("analysis") or {}).get("assumptions_needed") or []
+        entry["research"] = {"date": date.today().isoformat(), "summary": summary,
+                             "answers": sorted(merged.values(), key=lambda a: order.index(a["assumption"]) if a["assumption"] in order else 99),
+                             "parameters": [x for x in old.get("parameters", []) if x["for"] not in asked and x["name"] not in names] + parameters}
+        self._write(data)
+        with (self.root / f"{pid}.md").open("a", encoding="utf-8") as f:
+            f.write("\n".join(["", f"## Researched assumptions ({entry['research']['date']})", ""]
+                              + [f"- {a['assumption']}: {a['recommendation']} [{a['source']}] {' '.join(a['links'])}" for a in answers]
+                              + [f"- {x['name']} = {x['value']}, test {x['test']} [{x['source']}]" for x in parameters]) + "\n")
 
     def get(self, pid: str) -> dict:
         papers = self._read()["papers"]

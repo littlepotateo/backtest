@@ -113,6 +113,8 @@ def _describe(block: dict) -> str | None:
     name, args = str(block.get("name", "")), block.get("input") or {}
     if "consensus" in name.lower():
         return f"Searching Consensus for: {args.get('query', '')}"[:200]
+    if name == "WebSearch":
+        return f"Searching the web for: {args.get('query', '')}"[:200]
     if name == "Read":
         return "Reading the saved text of the paper"
     if name == "ToolSearch":
