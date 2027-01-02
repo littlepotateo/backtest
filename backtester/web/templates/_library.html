@@ -18,8 +18,16 @@
     <button type="button" class="analyse-paper">{{ 'Analyse again with Claude' if p.analysis else 'Analyse with Claude' }}</button>
     {% if strategy_choices %}<span class="describe-pair"><select class="describe-pick" aria-label="Strategy to describe against this paper">{% for s in strategy_choices %}<option value="{{ s.path }}">{{ s.name }}</option>{% endfor %}</select> <button type="button" class="describe-paper">Describe with Claude</button></span>{% endif %}
     {% if p.analysis %}<button type="button" class="draft-strategy" title="Claude writes a strategy from the paper into the review queue on the Strategies page; nothing runs until you approve it">Draft a strategy for review</button>{% endif %}
+    {% if p.pdf or p.abstract or p.finding %}<button type="button" class="run-pipeline" title="Research, then coding; it stops for you to approve the code before anything runs">Run the whole pipeline</button>{% endif %}
     <button type="button" class="danger delete-paper">Delete</button>
   </div>
+  {% if p.pipeline %}{% set pl = p.pipeline %}{% set steps = {'research': 'The research specialist is working', 'coding': 'The coding specialist is writing the strategy', 'approval': 'Waiting for your approval', 'backtest': 'The program is backtesting', 'review': 'The backtesting specialist is reading the results', 'done': 'Finished', 'stopped': 'Stopped'} %}
+  <div class="pipeline small"><p><strong>Pipeline:</strong> {{ steps[pl.step] }}{% if pl.message %}. {{ pl.message }}{% endif %}
+    {% if pl.step == 'approval' %}: <a href="/strategies">read and approve the code</a>{% endif %}
+    {% if pl.run_id %} · <a href="/run/{{ pl.run_id }}">open the backtest</a>{% endif %}</p>
+    {% if pl.report %}<p>{{ pl.report.summary }}</p>
+    <ul>{% for w in pl.report.weaknesses %}<li><strong>{{ w.issue }}</strong> ({{ w.cause }}). {{ w.evidence }}</li>{% endfor %}</ul>{% endif %}
+  </div>{% endif %}
   {% if p.analysis %}{% set a = p.analysis %}
   <details class="analysis" open><summary>Claude's analysis ({{ a.analysed }}, from {{ 'the full text' if a.from_full_text else 'the abstract only' }})</summary>
     <p>{{ a.summary }}</p>

@@ -208,3 +208,5 @@ th, td { padding: 5px 10px; }
 .assumptions button { display: block; }
 .answer { border-left: 3px solid var(--border); padding-left: 10px; margin: 10px 0; overflow-wrap: anywhere; }
 .answer p { margin: 2px 0; }
+
+.pipeline { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; margin: 10px 0; overflow-wrap: anywhere; }

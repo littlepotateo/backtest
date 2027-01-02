@@ -66,4 +66,10 @@ if "Research these open choices" in prompt:
             {"number": 9, "recommendation": "not asked"}]
     reply(json.dumps({"summary": "Two choices.", "answers": both, "parameters": [
         {"name": "lookback", "value": 10, "test": [8, 10, 12, "x"], "source": "practice", "number": 2}, {"name": "bad name!", "value": 1}]}))
+if "You are drafting a trading strategy" in prompt:
+    reply(json.dumps({"can_draft": True, "name": "timing_spy", "description": "Holds SPY above its average.", "edge": "Trends.",
+                      "assumptions": [], "code": 'from backtester import Strategy\n\n\nclass Timing(Strategy):\n    universe = ["SPY"]\n    interval = "1d"\n\n    def on_bar(self, ctx):\n        ctx.closes("SPY", 200)\n'}))
+if "Report on this backtest" in prompt:
+    reply(json.dumps({"summary": "Few trades, so little can be said.",
+                      "weaknesses": [{"issue": "Few trades", "cause": "data", "evidence": "validation.json"}]}))
 reply("{}")

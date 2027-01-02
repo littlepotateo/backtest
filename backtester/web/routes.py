@@ -13,6 +13,7 @@ from backtester import diagnostics, settings
 from backtester.data import service
 from backtester.data.cache import INTERVAL_SECONDS, Cache
 from backtester.data.yahoo import _INTERVALS, DataError
+from backtester.hub import Hub
 from backtester.research import Library
 from backtester import claude_code
 from backtester.errors import CodedError
@@ -93,6 +94,7 @@ def check_date(value, name: str = "start") -> str | None:
 def register(app: FastAPI, ctx) -> None:
     cache = Cache(ctx.cache_dir)
     tasks, runs_dir = ctx.tasks, ctx.runs_dir
+    hub = Hub(ctx.root, ctx.lib_dir, ctx.cache_dir, ctx.jobs)
 
     @app.exception_handler(Exception)
     async def unexpected(request: Request, e: Exception):
@@ -379,6 +381,21 @@ def register(app: FastAPI, ctx) -> None:
         run = lambda log: claude_jobs.research_job(ctx.lib_dir, ctx.root, pid, items, question, log)
         return {"task_id": tasks.submit(f"Claude researches assumptions: {paper['title'][:60]}", run)}
 
+    @app.post("/api/papers/{pid}/pipeline")
+    def paper_pipeline(pid: str):
+        """The hub: research then coding, then wait for the user to approve the code."""
+        if not PAPER_ID.match(pid):
+            return fail("No such paper.", 404)
+        try:
+            paper = Library(ctx.lib_dir).get(pid)
+        except KeyError:
+            return fail("No such paper.", 404)
+        if not claude_code.find_claude():
+            raise claude_code.ClaudeError("Claude Code was not found on this computer. " + claude_code.INSTALL_HELP, "BT-CLAUDE-001")
+        if not hub.claim(pid):
+            return fail("This paper's pipeline is already running.", 409)
+        return {"task_id": tasks.submit(f"Pipeline: {paper['title'][:60]}", lambda log: hub.prepare(pid, log))}
+
     @app.post("/api/strategies/describe")
     async def strategy_describe(request: Request):
         """Claude describes a strategy file (optionally against a paper). The description is saved, not the code."""
@@ -470,12 +487,16 @@ def register(app: FastAPI, ctx) -> None:
         data = await body(request)
         rel = str(data.get("path", ""))
         S_store._safe_rel(ctx.root, rel, ("pending",))              # refuse at once what is not a pending draft
+        pid = hub.waiting_on(rel)
         def run(log):
             new = S_store.approve(ctx.root, rel, ctx.cache_dir)
             log(f"Approved {new}.")
             job = claude_jobs.link_approved_draft(ctx.root, ctx.jobs, new)
             if job:
                 log(f"Validating it with the original run's settings (job {job}). Its run page will link the comparison.")
+            if pid and hub.claim(pid):
+                tasks.submit(f"Pipeline backtest: {Path(new).stem[:40]}", lambda more: hub.finish(pid, new, more))
+                log("The pipeline goes on with the backtest; follow it on the Research page.")
             return {"path": new, "validation_job": job}
         return {"task_id": tasks.submit(f"Check and approve {Path(rel).stem[:40]}", run)}
 
@@ -485,6 +506,7 @@ def register(app: FastAPI, ctx) -> None:
         if data.get("confirm") is not True:
             raise CodedError("Confirm the rejection first.", "BT-RUN-002")
         S_store.reject(ctx.root, str(data.get("path", "")))
+        hub.rejected(str(data.get("path", "")))
         return {"ok": True}
 
     @app.post("/api/papers/upload")

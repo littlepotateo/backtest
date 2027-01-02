@@ -1,12 +1,14 @@
 """The dashboard runs Claude Code itself (`claude -p`): paper analysis after upload, and Consensus search, with no pull request or paste step."""
 
 import json
+import re
 import stat
 import sys
 import time
 from pathlib import Path
 
 import pytest
+from backtester import agents
 from fastapi.testclient import TestClient
 
 from backtester import claude_code, settings
@@ -87,7 +89,7 @@ def test_uploaded_paper_is_analysed_and_saved(client, fake, project):
     args = calls(project)[0]["args"]
     allowed = args[args.index("--allowedTools") + 1:]
     assert allowed == [f"Read(./research/library/files/{pid}.txt)"]
-    assert "--permission-mode" in args and args[args.index("--permission-mode") + 1] == "dontAsk" and "Bash" not in " ".join(args)
+    assert "--permission-mode" in args and args[args.index("--permission-mode") + 1] == "dontAsk" and "Bash" not in args[args.index("--allowedTools") + 1:]
 
 
 def test_analysis_never_overwrites_claims_the_user_typed(client, fake, project):
@@ -224,3 +226,112 @@ def test_a_draft_is_told_the_researched_choices(client, fake, project):
     p = lib.get(pid)
     prompt = draft_prompt(p, None, p["analysis"])
     assert "Use the 3-month bill" in prompt and "lookback = 10" in prompt and "[8, 10, 12]" in prompt
+
+
+# The hub and its three specialists: who may use what, and the pipeline with its approval stop.
+
+def noop_run(prompt, **k):
+    return {"prompt": prompt, **k}
+
+
+def ask(name, tools):
+    return agents.ask(name, "do it", tools=tools, run=noop_run, cwd=Path("."), log=lambda s: None)
+
+
+def test_each_specialist_is_held_to_its_own_kind_of_work():
+    assert "research specialist" in ask("research", ["WebSearch", "mcp__Consensus", "ToolSearch", "Read(./research/library/a.txt)"])["prompt"]
+    ask("coding", ["Read(./strategies/user/a.py)", "Read(./research/library/a.txt)"])
+    ask("backtesting", ["Read(./runs/x/metrics.json)", "Read(./__none__)"])
+    for name, tool in [("coding", "WebSearch"), ("backtesting", "mcp__Consensus"), ("backtesting", "Read(./strategies/a.py)"),
+                       ("research", "Read(./runs/x/metrics.json)"), ("research", "Bash"), ("coding", "Read(./strategies/../secrets)")]:
+        with pytest.raises(ValueError):
+            ask(name, [tool])
+
+
+def test_log_lines_name_the_specialist():
+    lines = []
+    agents.ask("coding", "p", tools=[], run=lambda p, **k: k["log"]("Reading"), cwd=Path("."), log=lines.append)
+    assert lines == ["[Coding] Reading"]
+
+
+def paper(project):
+    lib = Library(project / "research" / "library")
+    return lib, lib.add("Timing", abstract="Hold SPY above its average.")
+
+
+def run_pipeline(client, pid):
+    return wait(client, client.post(f"/api/papers/{pid}/pipeline").json()["task_id"])
+
+
+def test_pipeline_researches_then_codes_then_waits_for_approval(client, fake, project):
+    lib, pid = paper(project)
+    task = run_pipeline(client, pid)
+    assert task["status"] == "done"
+    state = lib.get(pid)["pipeline"]
+    assert state["step"] == "approval" and state["draft"].startswith("strategies/pending/")
+    assert (project / state["draft"]).exists() and not list(project.glob("runs/*"))          # nothing ran
+    heads = [c["prompt_head"] for c in calls(project)]
+    assert ["research specialist" in h for h in heads] == [True, True, False] and "coding specialist" in heads[-1]
+    for c in calls(project):
+        args = c["args"]
+        assert "Agent" in args[args.index("--disallowedTools") + 1:args.index("--allowedTools")]
+    assert any(line.startswith("[Research]") for line in task["log"]) and any(line.startswith("[Coding]") for line in task["log"])
+    page = client.get("/research").text
+    assert "Run the whole pipeline" in page and "Waiting for your approval" in page
+
+
+def test_rejecting_the_draft_stops_the_pipeline(client, fake, project):
+    lib, pid = paper(project)
+    run_pipeline(client, pid)
+    client.post("/api/strategies/reject", json={"path": lib.get(pid)["pipeline"]["draft"], "confirm": True})
+    assert lib.get(pid)["pipeline"]["step"] == "stopped"
+
+
+def test_a_failed_specialist_stops_the_pipeline_with_the_reason(client, fake, project, monkeypatch):
+    lib, pid = paper(project)
+    monkeypatch.setenv("FAKE_CLAUDE", "auth")
+    assert run_pipeline(client, pid)["status"] == "failed"
+    state = lib.get(pid)["pipeline"]
+    assert state["step"] == "stopped" and "signed in" in state["message"]
+
+
+def test_after_approval_the_program_backtests_and_the_backtesting_specialist_reports(client, fake, project, monkeypatch):
+    from backtester.web import strategy_store as store
+    from backtester.web.jobs import Jobs
+    lib, pid = paper(project)
+    run_pipeline(client, pid)
+    draft = lib.get(pid)["pipeline"]["draft"]
+    monkeypatch.setattr(store, "dry_run", lambda *a, **k: None)
+    run = project / "runs" / "20270101-000000-T"
+    run.mkdir(parents=True)
+    for f in ("metrics.json", "validation.json", "meta.json"):
+        (run / f).write_text("{}")
+    started = []
+    monkeypatch.setattr(Jobs, "start", lambda self, form: started.append(form) or "abc123abc123")
+    monkeypatch.setattr(Jobs, "status", lambda self, job: {"status": "done", "run_id": run.name})
+    wait(client, client.post("/api/strategies/approve", json={"path": draft}).json()["task_id"])
+    for _ in range(100):
+        state = lib.get(pid)["pipeline"]
+        if state["step"] in ("done", "stopped"):
+            break
+        time.sleep(0.1)
+    assert state["step"] == "done" and state["run_id"] == run.name and started[0]["strategy"] == draft.replace("pending", "user")
+    assert state["report"]["weaknesses"][0]["issue"] == "Few trades"
+    assert "backtesting specialist" in calls(project)[-1]["prompt_head"]
+    assert "Few trades" in client.get("/research").text
+
+
+def test_the_drafting_instructions_use_the_context_as_it_really_is():
+    from backtester.engine.strategy import Context
+    from backtester.research.claude_jobs import draft_prompt
+    prompt = draft_prompt({"title": "t"}, None, {})
+    named = re.findall(r"ctx\.(\w+)(\()?", prompt)
+    assert {"now", "closes", "cash", "equity"} <= {n for n, _ in named}
+    for name, called in named:
+        assert bool(called) != isinstance(getattr(Context, name), property), f"ctx.{name} is shown the wrong way"
+
+
+def test_parameters_are_kept_few():
+    from backtester.research.claude_jobs import draft_prompt, research_prompt
+    assert "at most two" in draft_prompt({"title": "t"}, None, {})
+    assert "not trading costs or position size" in research_prompt({"title": "t"}, None, ["a"], "")
